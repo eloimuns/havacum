@@ -1,4 +1,4 @@
-"""Number entities for volume and cleaning passes."""
+"""Number entities for voice volume and auto-empty frequency."""
 from __future__ import annotations
 
 from homeassistant.components.number import NumberEntity, NumberMode
@@ -6,7 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, DP_CLEAN_TIMES, DP_VOLUME
+from .const import DOMAIN, DP_DUST_COLLECTION_NUM, DP_VOLUME
 from .coordinator import HavacumCoordinator
 from .entity import HavacumEntity
 
@@ -20,7 +20,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             HavacumDpNumber(coordinator, "volume", DP_VOLUME, 0, 100, 5, "mdi:volume-high"),
-            HavacumDpNumber(coordinator, "clean_passes", DP_CLEAN_TIMES, 1, 2, 1, "mdi:repeat"),
+            HavacumDpNumber(coordinator, "dust_collection_freq", DP_DUST_COLLECTION_NUM, 0, 10, 1, "mdi:delete-clock"),
         ]
     )
 

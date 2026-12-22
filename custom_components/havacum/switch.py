@@ -1,4 +1,4 @@
-"""Switch entities for boolean vacuum settings."""
+"""Switch entities for verified Conga 9590 boolean settings & Spin Revolution station."""
 from __future__ import annotations
 
 from typing import Any
@@ -14,6 +14,10 @@ from .const import (
     DP_BREAK_CLEAN,
     DP_CHILD_LOCK,
     DP_DO_NOT_DISTURB,
+    DP_DRYING,
+    DP_DUST_COLLECTION_SW,
+    DP_SELF_CLEAN,
+    DP_SOUND_SWITCH,
     DP_Y_MOP,
 )
 from .coordinator import HavacumCoordinator
@@ -22,6 +26,10 @@ from .entity import HavacumEntity
 SWITCH_SPECS = [
     ("y_mop", DP_Y_MOP, "mdi:waves"),
     ("auto_boost", DP_AUTO_BOOST, "mdi:fan-plus"),
+    ("self_clean", DP_SELF_CLEAN, "mdi:water-sync"),
+    ("drying", DP_DRYING, "mdi:hair-dryer"),
+    ("dust_collection", DP_DUST_COLLECTION_SW, "mdi:delete-empty"),
+    ("sound_switch", DP_SOUND_SWITCH, "mdi:volume-high"),
     ("do_not_disturb", DP_DO_NOT_DISTURB, "mdi:bell-off"),
     ("resume_cleaning", DP_BREAK_CLEAN, "mdi:play-circle-outline"),
     ("child_lock", DP_CHILD_LOCK, "mdi:lock"),

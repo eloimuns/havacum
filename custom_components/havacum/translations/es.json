@@ -27,7 +27,7 @@
         "description": "Gestiona tus plantas, habitaciones y archivos de mapa locales sin tocar JSON.",
         "menu_options": {
           "add_map": "Añadir o editar planta / mapa",
-          "add_room": "Añadir o renombrar habitación",
+          "add_room": "Vincular ID de habitación con un Área de HA",
           "delete_item": "Eliminar planta o habitación",
           "advanced": "Ajustes avanzados del protocolo"
         }
@@ -43,12 +43,13 @@
         }
       },
       "add_room": {
-        "title": "Añadir o renombrar habitación",
-        "description": "IDs detectados automáticamente en tu robot: {discovered_hint}",
+        "title": "Vincular ID de habitación con un Área",
+        "description": "IDs detectados automáticamente en tu robot: {discovered_hint}. Elige directamente un Área de Home Assistant (o escribe un nombre manual).",
         "data": {
           "floor_name": "Planta / Mapa",
           "room_id": "ID de habitación (0-255)",
-          "room_name": "Nombre de la habitación"
+          "area_id": "Área de Home Assistant",
+          "room_name": "Nombre manual (opcional si eliges Área)"
         }
       },
       "delete_item": {
@@ -65,7 +66,7 @@
       }
     },
     "error": {
-      "required": "Este campo no puede estar vacío."
+      "required": "Elige un Área o escribe un nombre de habitación."
     },
     "abort": {
       "no_items": "Todavía no hay plantas ni habitaciones configuradas."
@@ -82,6 +83,17 @@
           "both_work": "Barrer y fregar",
           "only_sweep": "Solo barrer",
           "only_mop": "Solo fregar"
+        }
+      },
+      "cleaning_way": {
+        "name": "Patrón de limpieza",
+        "state": {
+          "auto": "Limpieza inteligente",
+          "clean_thoroughly": "Barrer x2",
+          "acrubbing": "Fregado profundo",
+          "border": "Esquinas y rodapiés",
+          "espiral": "Espiral",
+          "espiral_cuadrada": "Espiral cuadrada"
         }
       },
       "water_level": {
@@ -101,24 +113,39 @@
           "ignore": "Ignorar"
         }
       },
+      "self_clean_strength": {
+        "name": "Intensidad lavado mopas",
+        "state": {
+          "fast": "Rápido",
+          "daily": "Diario",
+          "depth": "Profundo"
+        }
+      },
       "active_map": { "name": "Mapa / Planta activa" }
     },
     "switch": {
       "y_mop": { "name": "Fregado en Y" },
       "auto_boost": { "name": "Turbo en alfombras" },
+      "self_clean": { "name": "Lavar mopas" },
+      "drying": { "name": "Secar mopas" },
+      "dust_collection": { "name": "Autovaciado de polvo" },
+      "sound_switch": { "name": "Avisos de voz" },
       "do_not_disturb": { "name": "No molestar" },
       "resume_cleaning": { "name": "Reanudar tras carga" },
       "child_lock": { "name": "Bloqueo infantil" }
     },
     "number": {
       "volume": { "name": "Volumen de voz" },
-      "clean_passes": { "name": "Número de pasadas" }
+      "dust_collection_freq": { "name": "Frecuencia autovaciado" }
     },
     "sensor": {
       "battery": { "name": "Batería" },
       "status": { "name": "Estado" },
       "clean_time": { "name": "Tiempo de limpieza" },
       "clean_area": { "name": "Área limpiada" },
+      "clean_area_total": { "name": "Área total limpiada" },
+      "clean_time_total": { "name": "Tiempo total limpiando" },
+      "clean_count_total": { "name": "Limpiezas totales" },
       "side_brush_life": { "name": "Vida cepillo lateral" },
       "main_brush_life": { "name": "Vida cepillo central" },
       "filter_life": { "name": "Vida del filtro" },

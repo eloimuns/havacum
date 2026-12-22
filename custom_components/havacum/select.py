@@ -1,4 +1,4 @@
-"""Select entities for work mode (sweep/mop/both), water level, carpet mode, and floor map."""
+"""Select entities for work mode, cleaning way, water level, carpet mode, mop wash strength, and floor map."""
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
@@ -8,10 +8,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     CARPET_MODES,
+    CLEANING_WAYS,
     DOMAIN,
     DP_CARPET_PREFER,
     DP_CISTERN,
+    DP_CLEANING_WAY,
+    DP_SELF_CLEAN_STRENGTH,
     DP_WORK_MODE,
+    SELF_CLEAN_STRENGTHS,
     WATER_LEVELS,
     WORK_MODES,
 )
@@ -27,8 +31,10 @@ async def async_setup_entry(
     coordinator: HavacumCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[SelectEntity] = [
         HavacumDpSelect(coordinator, "work_mode", DP_WORK_MODE, WORK_MODES, "mdi:broom"),
+        HavacumDpSelect(coordinator, "cleaning_way", DP_CLEANING_WAY, CLEANING_WAYS, "mdi:map-marker-path"),
         HavacumDpSelect(coordinator, "water_level", DP_CISTERN, WATER_LEVELS, "mdi:water"),
         HavacumDpSelect(coordinator, "carpet_mode", DP_CARPET_PREFER, CARPET_MODES, "mdi:rug"),
+        HavacumDpSelect(coordinator, "self_clean_strength", DP_SELF_CLEAN_STRENGTH, SELF_CLEAN_STRENGTHS, "mdi:water-sync"),
     ]
     if coordinator.maps_config:
         entities.append(HavacumActiveMapSelect(coordinator))
@@ -65,7 +71,7 @@ class HavacumDpSelect(HavacumEntity, SelectEntity):
 
 
 class HavacumActiveMapSelect(HavacumEntity, SelectEntity):
-    """Select entity to switch between configured floors/maps (e.g. Piso abajo / Piso arriba)."""
+    """Select entity to switch between configured floors/maps."""
 
     _attr_translation_key = "active_map"
     _attr_icon = "mdi:floor-plan"

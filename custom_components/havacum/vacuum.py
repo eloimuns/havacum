@@ -86,6 +86,7 @@ class HavacumVacuumEntity(HavacumEntity, StateVacuumEntity):
             | VacuumEntityFeature.PAUSE
             | VacuumEntityFeature.STOP
             | VacuumEntityFeature.RETURN_HOME
+            | VacuumEntityFeature.LOCATE
             | VacuumEntityFeature.FAN_SPEED
             | VacuumEntityFeature.STATE
             | VacuumEntityFeature.SEND_COMMAND
@@ -200,6 +201,9 @@ class HavacumVacuumEntity(HavacumEntity, StateVacuumEntity):
 
     async def async_return_to_base(self, **kwargs: Any) -> None:
         await self.coordinator.async_return_to_base()
+
+    async def async_locate(self, **kwargs: Any) -> None:
+        await self.coordinator.async_locate()
 
     async def async_set_fan_speed(self, fan_speed: str, **kwargs: Any) -> None:
         await self.coordinator.async_set_suction(fan_speed)

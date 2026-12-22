@@ -22,11 +22,11 @@ from .const import (
     DP_AUTO_BOOST,
     DP_CARPET_PREFER,
     DP_CISTERN,
-    DP_CLEAN_TIMES,
     DP_COMMAND_TRANS,
     DP_MODE,
     DP_PAUSE,
     DP_POWER_GO,
+    DP_SEEK,
     DP_SUCTION,
     DP_SWITCH_CHARGE,
     DP_WORK_MODE,
@@ -270,6 +270,9 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_return_to_base(self) -> None:
         await self.async_set_dps({DP_SWITCH_CHARGE: True, DP_MODE: "chargego"})
+
+    async def async_locate(self) -> None:
+        await self.async_set_dp(DP_SEEK, True)
 
     async def async_set_suction(self, suction: str) -> None:
         await self.async_set_dp(DP_SUCTION, suction)

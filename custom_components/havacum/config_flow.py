@@ -11,6 +11,7 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import area_registry as ar, selector
 
 from .const import (
     CONF_DEVICE_ID,
@@ -167,7 +168,7 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(step_id="add_map", data_schema=schema, errors=errors)
 
     async def async_step_add_room(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Add or rename a room on a floor using auto-discovered IDs or manual ID."""
+        """Link a robot room ID directly to an existing Home Assistant Area (or custom name)."""
         errors: dict[str, str] = {}
         maps = self._current_maps()
         if not maps:
@@ -178,13 +179,19 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
 
         if user_input is not None:
             floor_name = user_input["floor_name"]
-            room_name = user_input["room_name"].strip()
             room_id = int(user_input["room_id"])
+            area_id = user_input.get("area_id") or ""
+            room_name = (user_input.get("room_name") or "").strip()
+
+            if area_id and not room_name:
+                area_reg = ar.async_get(self.hass)
+                area = area_reg.async_get_area(area_id)
+                room_name = area.name if area else area_id
+
             if not room_name:
                 errors["room_name"] = "required"
             else:
                 rooms = maps[floor_name].setdefault("rooms", {})
-                # Remove old name if same room_id was renamed
                 for old_name, old_id in list(rooms.items()):
                     if int(old_id) == room_id and old_name != room_name:
                         del rooms[old_name]
@@ -202,7 +209,8 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
             {
                 vol.Required("floor_name", default=floor_names[0]): vol.In(floor_names),
                 vol.Required("room_id", default=default_rid): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
-                vol.Required("room_name", default=default_rname): str,
+                vol.Optional("area_id"): selector.AreaSelector(),
+                vol.Optional("room_name", default=default_rname): str,
             }
         )
         return self.async_show_form(
