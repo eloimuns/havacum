@@ -1,0 +1,270 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Conectar Robot Aspirador Tuya Local",
+        "description": "Introduce los datos locales de tu robot (100% local, sin nube ni tráfico a internet).",
+        "data": {
+          "name": "Nombre del dispositivo",
+          "host": "Dirección IP local",
+          "device_id": "ID de dispositivo Tuya (ID virtual)",
+          "local_key": "Clave local (Local Key)",
+          "protocol_version": "Versión del protocolo Tuya"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No se pudo conectar con el robot por red local. Revisa IP, Device ID, Local Key y asegúrate de que no esté ocupado por otra integración (ej. Tuya Local)."
+    },
+    "abort": {
+      "already_configured": "Este robot ya está configurado."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configurar Plantas, Mapas y Habitaciones",
+        "description": "Gestiona tus plantas, habitaciones y archivos de mapa locales sin tocar JSON.",
+        "menu_options": {
+          "add_map": "Añadir o editar planta / mapa",
+          "add_room": "Vincular ID de habitación con un Área de HA",
+          "delete_item": "Eliminar planta o habitación",
+          "advanced": "Ajustes avanzados del protocolo"
+        }
+      },
+      "add_map": {
+        "title": "Añadir o editar planta / mapa",
+        "description": "Puedes colocar archivos de mapa (.bin, .png o .jpg) en /config/havacum_maps/ para elegirlos aquí.",
+        "data": {
+          "floor_name": "Nombre de la planta (ej. Piso abajo)",
+          "map_id": "ID del mapa",
+          "map_file": "Archivo de mapa local (/config/havacum_maps/)",
+          "url": "URL local personalizada (opcional)"
+        }
+      },
+      "add_room": {
+        "title": "Vincular ID de habitación con un Área",
+        "description": "IDs detectados automáticamente en tu robot: {discovered_hint}. Elige directamente un Área de Home Assistant (o escribe un nombre manual).",
+        "data": {
+          "floor_name": "Planta / Mapa",
+          "room_id": "ID de habitación (0-255)",
+          "area_id": "Área de Home Assistant",
+          "room_name": "Nombre manual (opcional si eliges Área)"
+        }
+      },
+      "delete_item": {
+        "title": "Eliminar planta o habitación",
+        "data": {
+          "target": "Elemento a eliminar"
+        }
+      },
+      "advanced": {
+        "title": "Ajustes avanzados",
+        "data": {
+          "laser_protocol_version": "Versión de trama láser (0 o 1)"
+        }
+      }
+    },
+    "error": {
+      "required": "Elige un Área o escribe un nombre de habitación."
+    },
+    "abort": {
+      "no_items": "Todavía no hay plantas ni habitaciones configuradas."
+    }
+  },
+  "entity": {
+    "camera": {
+      "map_camera": { "name": "Mapa" }
+    },
+    "select": {
+      "work_mode": {
+        "name": "Modo (Barrer / Fregar)",
+        "state": {
+          "both_work": "Barrer y fregar",
+          "only_sweep": "Solo barrer",
+          "only_mop": "Solo fregar"
+        }
+      },
+      "cleaning_way": {
+        "name": "Patrón de limpieza",
+        "state": {
+          "auto": "Limpieza inteligente",
+          "clean_thoroughly": "Barrer x2",
+          "acrubbing": "Fregado profundo",
+          "border": "Esquinas y rodapiés",
+          "espiral": "Espiral",
+          "espiral_cuadrada": "Espiral cuadrada"
+        }
+      },
+      "water_level": {
+        "name": "Nivel de agua",
+        "state": {
+          "close": "Sin agua",
+          "low": "Bajo",
+          "middle": "Medio",
+          "high": "Alto"
+        }
+      },
+      "carpet_mode": {
+        "name": "Modo alfombras",
+        "state": {
+          "evade": "Evitar alfombras",
+          "adaptive": "Adaptativo",
+          "ignore": "Ignorar"
+        }
+      },
+      "self_clean_strength": {
+        "name": "Intensidad lavado de mopas",
+        "state": {
+          "fast": "Rápido",
+          "daily": "Diario",
+          "depth": "Profundo"
+        }
+      },
+      "active_map": { "name": "Mapa / Planta activa" }
+    },
+    "switch": {
+      "y_mop": { "name": "Fregado en Y" },
+      "auto_boost": { "name": "Turbo en alfombras" },
+      "self_clean": { "name": "Lavar mopas" },
+      "drying": { "name": "Secar mopas" },
+      "dust_collection": { "name": "Autovaciado de polvo" },
+      "sound_switch": { "name": "Avisos de voz" },
+      "do_not_disturb": { "name": "No molestar" },
+      "resume_cleaning": { "name": "Reanudar tras carga" },
+      "child_lock": { "name": "Bloqueo infantil" }
+    },
+    "number": {
+      "volume": { "name": "Volumen de voz" },
+      "dust_collection_freq": { "name": "Frecuencia de autovaciado" }
+    },
+    "sensor": {
+      "battery": { "name": "Batería" },
+      "status": {
+        "name": "Estado",
+        "state": {
+          "standby": "En espera",
+          "smart": "Limpieza inteligente",
+          "zone_clean": "Limpiando zona",
+          "paused": "En pausa",
+          "goto_pos": "Yendo al punto",
+          "pos_arrived": "Destino alcanzado",
+          "pos_unarrive": "Destino inaccesible",
+          "goto_charge": "Volviendo a la base",
+          "charging": "Cargando",
+          "charge_done": "Carga completa",
+          "sleep": "En reposo",
+          "select_room": "Limpiando habitaciones",
+          "part_clean": "Limpieza puntual",
+          "game": "Modo manual",
+          "mapping": "Escaneando mapa",
+          "collecting_dust": "Vaciando depósito",
+          "manual": "Control manual",
+          "cleaning_to_continue": "Reanudando limpieza",
+          "charging_to_continue": "Cargando para continuar"
+        }
+      },
+      "clean_time": { "name": "Tiempo de limpieza" },
+      "clean_area": { "name": "Área limpiada" },
+      "clean_area_total": { "name": "Área total limpiada" },
+      "clean_time_total": { "name": "Tiempo total limpiando" },
+      "clean_count_total": { "name": "Limpiezas totales" },
+      "side_brush_life": { "name": "Vida cepillo lateral" },
+      "main_brush_life": { "name": "Vida cepillo central" },
+      "filter_life": { "name": "Vida del filtro" },
+      "mop_life": { "name": "Vida de la mopa" },
+      "discovered_rooms": { "name": "Habitaciones detectadas" },
+      "restricted_zones": { "name": "Zonas restringidas activas" }
+    },
+    "binary_sensor": {
+      "mop_installed": { "name": "Mopa instalada" },
+      "fault": { "name": "Error" }
+    }
+  },
+  "services": {
+    "clean_rooms": {
+      "name": "Limpiar habitaciones",
+      "description": "Limpia una o varias habitaciones por nombre o ID 100% en local.",
+      "fields": {
+        "entry_id": { "name": "ID de integración", "description": "Opcional si solo tienes un robot." },
+        "rooms": { "name": "Habitaciones", "description": "Lista de nombres o IDs numéricos de habitación." },
+        "passes": { "name": "Pasadas", "description": "Número de pasadas (1-3)." },
+        "work_mode": { "name": "Modo (Barrer / Fregar)", "description": "Forzar modo solo barrer, solo fregar o ambos." },
+        "suction": { "name": "Potencia de aspirado", "description": "Forzar potencia de succión." },
+        "water_level": { "name": "Nivel de agua", "description": "Forzar caudal de agua para fregado." },
+        "map_name": { "name": "Planta / Mapa", "description": "Planta donde buscar los nombres de habitación." }
+      }
+    },
+    "switch_map": {
+      "name": "Cambiar planta / mapa",
+      "description": "Cambia el mapa activo del robot en local.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "map_name": { "name": "Nombre del mapa", "description": "Nombre de la planta configurada (ej. Piso abajo)." },
+        "map_id": { "name": "ID del mapa", "description": "ID numérico del mapa (opcional)." },
+        "url": { "name": "URL local del mapa", "description": "URL HTTP local del archivo .bin (opcional)." }
+      }
+    },
+    "set_restricted_zones": {
+      "name": "Configurar zonas restringidas",
+      "description": "Define zonas prohibidas (no pasar / no fregar) en el mapa activo.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "zones": { "name": "Zonas", "description": "Lista de zonas con coordenadas, modo (no_go, no_mop) y nombre. Lista vacía borra todas." }
+      }
+    },
+    "set_virtual_walls": {
+      "name": "Configurar paredes virtuales",
+      "description": "Define líneas de pared virtual en el mapa activo.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "walls": { "name": "Paredes", "description": "Lista de paredes con x1, y1, x2, y2. Lista vacía borra todas." }
+      }
+    },
+    "split_room": {
+      "name": "Dividir habitación",
+      "description": "Divide una habitación en dos trazando una línea (x1, y1)-(x2, y2).",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "room": { "name": "Habitación (ID o nombre)" },
+        "x1": { "name": "Inicio X" },
+        "y1": { "name": "Inicio Y" },
+        "x2": { "name": "Fin X" },
+        "y2": { "name": "Fin Y" }
+      }
+    },
+    "merge_rooms": {
+      "name": "Unir habitaciones",
+      "description": "Une dos habitaciones adyacentes.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "room_1": { "name": "Primera habitación (ID o nombre)" },
+        "room_2": { "name": "Segunda habitación (ID o nombre)" }
+      }
+    },
+    "rename_rooms": {
+      "name": "Renombrar habitaciones",
+      "description": "Guarda los nombres de las habitaciones directamente en el robot.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "rooms": { "name": "Mapa ID → Nombre", "description": "Diccionario de ID de habitación a nuevo nombre." }
+      }
+    },
+    "set_room_order": {
+      "name": "Definir orden de habitaciones",
+      "description": "Establece el orden en el que el robot limpia las habitaciones.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "rooms": { "name": "Lista ordenada de habitaciones" }
+      }
+    },
+    "send_raw_command": {
+      "name": "Enviar comando DP 15 en crudo",
+      "description": "Envía una trama hexadecimal directamente a DP 15 (command_trans) para pruebas.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "hex_payload": { "name": "Trama hexadecimal" }
+      }
+    }
+  }
+}

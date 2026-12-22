@@ -34,7 +34,7 @@
       },
       "add_map": {
         "title": "Añadir o editar planta / mapa",
-        "description": "Puedes colocar tus archivos de mapa (.bin, .png o .jpg) en /config/havacum_maps/ para elegirlos aquí.",
+        "description": "Puedes colocar archivos de mapa (.bin, .png o .jpg) en /config/havacum_maps/ para elegirlos aquí.",
         "data": {
           "floor_name": "Nombre de la planta (ej. Piso abajo)",
           "map_id": "ID del mapa",
@@ -114,7 +114,7 @@
         }
       },
       "self_clean_strength": {
-        "name": "Intensidad lavado mopas",
+        "name": "Intensidad lavado de mopas",
         "state": {
           "fast": "Rápido",
           "daily": "Diario",
@@ -136,11 +136,34 @@
     },
     "number": {
       "volume": { "name": "Volumen de voz" },
-      "dust_collection_freq": { "name": "Frecuencia autovaciado" }
+      "dust_collection_freq": { "name": "Frecuencia de autovaciado" }
     },
     "sensor": {
       "battery": { "name": "Batería" },
-      "status": { "name": "Estado" },
+      "status": {
+        "name": "Estado",
+        "state": {
+          "standby": "En espera",
+          "smart": "Limpieza inteligente",
+          "zone_clean": "Limpiando zona",
+          "paused": "En pausa",
+          "goto_pos": "Yendo al punto",
+          "pos_arrived": "Destino alcanzado",
+          "pos_unarrive": "Destino inaccesible",
+          "goto_charge": "Volviendo a la base",
+          "charging": "Cargando",
+          "charge_done": "Carga completa",
+          "sleep": "En reposo",
+          "select_room": "Limpiando habitaciones",
+          "part_clean": "Limpieza puntual",
+          "game": "Modo manual",
+          "mapping": "Escaneando mapa",
+          "collecting_dust": "Vaciando depósito",
+          "manual": "Control manual",
+          "cleaning_to_continue": "Reanudando limpieza",
+          "charging_to_continue": "Cargando para continuar"
+        }
+      },
       "clean_time": { "name": "Tiempo de limpieza" },
       "clean_area": { "name": "Área limpiada" },
       "clean_area_total": { "name": "Área total limpiada" },
@@ -156,6 +179,92 @@
     "binary_sensor": {
       "mop_installed": { "name": "Mopa instalada" },
       "fault": { "name": "Error" }
+    }
+  },
+  "services": {
+    "clean_rooms": {
+      "name": "Limpiar habitaciones",
+      "description": "Limpia una o varias habitaciones por nombre o ID 100% en local.",
+      "fields": {
+        "entry_id": { "name": "ID de integración", "description": "Opcional si solo tienes un robot." },
+        "rooms": { "name": "Habitaciones", "description": "Lista de nombres o IDs numéricos de habitación." },
+        "passes": { "name": "Pasadas", "description": "Número de pasadas (1-3)." },
+        "work_mode": { "name": "Modo (Barrer / Fregar)", "description": "Forzar modo solo barrer, solo fregar o ambos." },
+        "suction": { "name": "Potencia de aspirado", "description": "Forzar potencia de succión." },
+        "water_level": { "name": "Nivel de agua", "description": "Forzar caudal de agua para fregado." },
+        "map_name": { "name": "Planta / Mapa", "description": "Planta donde buscar los nombres de habitación." }
+      }
+    },
+    "switch_map": {
+      "name": "Cambiar planta / mapa",
+      "description": "Cambia el mapa activo del robot en local.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "map_name": { "name": "Nombre del mapa", "description": "Nombre de la planta configurada (ej. Piso abajo)." },
+        "map_id": { "name": "ID del mapa", "description": "ID numérico del mapa (opcional)." },
+        "url": { "name": "URL local del mapa", "description": "URL HTTP local del archivo .bin (opcional)." }
+      }
+    },
+    "set_restricted_zones": {
+      "name": "Configurar zonas restringidas",
+      "description": "Define zonas prohibidas (no pasar / no fregar) en el mapa activo.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "zones": { "name": "Zonas", "description": "Lista de zonas con coordenadas, modo (no_go, no_mop) y nombre. Lista vacía borra todas." }
+      }
+    },
+    "set_virtual_walls": {
+      "name": "Configurar paredes virtuales",
+      "description": "Define líneas de pared virtual en el mapa activo.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "walls": { "name": "Paredes", "description": "Lista de paredes con x1, y1, x2, y2. Lista vacía borra todas." }
+      }
+    },
+    "split_room": {
+      "name": "Dividir habitación",
+      "description": "Divide una habitación en dos trazando una línea (x1, y1)-(x2, y2).",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "room": { "name": "Habitación (ID o nombre)" },
+        "x1": { "name": "Inicio X" },
+        "y1": { "name": "Inicio Y" },
+        "x2": { "name": "Fin X" },
+        "y2": { "name": "Fin Y" }
+      }
+    },
+    "merge_rooms": {
+      "name": "Unir habitaciones",
+      "description": "Une dos habitaciones adyacentes.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "room_1": { "name": "Primera habitación (ID o nombre)" },
+        "room_2": { "name": "Segunda habitación (ID o nombre)" }
+      }
+    },
+    "rename_rooms": {
+      "name": "Renombrar habitaciones",
+      "description": "Guarda los nombres de las habitaciones directamente en el robot.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "rooms": { "name": "Mapa ID → Nombre", "description": "Diccionario de ID de habitación a nuevo nombre." }
+      }
+    },
+    "set_room_order": {
+      "name": "Definir orden de habitaciones",
+      "description": "Establece el orden en el que el robot limpia las habitaciones.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "rooms": { "name": "Lista ordenada de habitaciones" }
+      }
+    },
+    "send_raw_command": {
+      "name": "Enviar comando DP 15 en crudo",
+      "description": "Envía una trama hexadecimal directamente a DP 15 (command_trans) para pruebas.",
+      "fields": {
+        "entry_id": { "name": "ID de integración" },
+        "hex_payload": { "name": "Trama hexadecimal" }
+      }
     }
   }
 }

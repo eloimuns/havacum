@@ -39,11 +39,34 @@ class DpSensorSpec:
     device_class: SensorDeviceClass | None = None
     state_class: SensorStateClass | None = None
     icon: str | None = None
+    options: list[str] | None = None
 
+
+STATUS_OPTIONS = [
+    "standby",
+    "smart",
+    "zone_clean",
+    "paused",
+    "goto_pos",
+    "pos_arrived",
+    "pos_unarrive",
+    "goto_charge",
+    "charging",
+    "charge_done",
+    "sleep",
+    "select_room",
+    "part_clean",
+    "game",
+    "mapping",
+    "collecting_dust",
+    "manual",
+    "cleaning_to_continue",
+    "charging_to_continue",
+]
 
 SENSOR_SPECS = [
     DpSensorSpec("battery", DP_BATTERY, PERCENTAGE, SensorDeviceClass.BATTERY, SensorStateClass.MEASUREMENT),
-    DpSensorSpec("status", DP_STATUS, icon="mdi:robot-vacuum"),
+    DpSensorSpec("status", DP_STATUS, None, SensorDeviceClass.ENUM, None, "mdi:robot-vacuum", STATUS_OPTIONS),
     DpSensorSpec("clean_time", DP_CLEAN_TIME, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, SensorStateClass.MEASUREMENT, "mdi:timer-outline"),
     DpSensorSpec("clean_area", DP_CLEAN_AREA, UnitOfArea.SQUARE_METERS, None, SensorStateClass.MEASUREMENT, "mdi:texture-box"),
     DpSensorSpec("clean_area_total", DP_CLEAN_AREA_TOTAL, UnitOfArea.SQUARE_METERS, None, SensorStateClass.TOTAL_INCREASING, "mdi:chart-areaspline"),
@@ -125,6 +148,8 @@ class HavacumDpSensor(HavacumEntity, SensorEntity):
         self._attr_native_unit_of_measurement = spec.unit
         self._attr_device_class = spec.device_class
         self._attr_state_class = spec.state_class
+        if spec.options is not None:
+            self._attr_options = spec.options
         if spec.icon:
             self._attr_icon = spec.icon
 

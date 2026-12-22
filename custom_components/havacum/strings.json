@@ -140,7 +140,30 @@
     },
     "sensor": {
       "battery": { "name": "Battery" },
-      "status": { "name": "Status" },
+      "status": {
+        "name": "Status",
+        "state": {
+          "standby": "Standby",
+          "smart": "Smart cleaning",
+          "zone_clean": "Zone cleaning",
+          "paused": "Paused",
+          "goto_pos": "Going to point",
+          "pos_arrived": "Arrived at point",
+          "pos_unarrive": "Point unreachable",
+          "goto_charge": "Returning to dock",
+          "charging": "Charging",
+          "charge_done": "Fully charged",
+          "sleep": "Sleeping",
+          "select_room": "Cleaning rooms",
+          "part_clean": "Spot cleaning",
+          "game": "Manual mode",
+          "mapping": "Mapping",
+          "collecting_dust": "Emptying dustbin",
+          "manual": "Manual control",
+          "cleaning_to_continue": "Resuming clean",
+          "charging_to_continue": "Charging to resume"
+        }
+      },
       "clean_time": { "name": "Cleaning time" },
       "clean_area": { "name": "Cleaned area" },
       "clean_area_total": { "name": "Total cleaned area" },
