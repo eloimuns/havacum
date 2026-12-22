@@ -1,0 +1,73 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Conectar Robot Aspirador Tuya Local",
+        "description": "Introduce los datos locales de tu robot (100% local, sin nube ni tráfico a internet).",
+        "data": {
+          "name": "Nombre del dispositivo",
+          "host": "Dirección IP local",
+          "device_id": "ID de dispositivo Tuya (ID virtual)",
+          "local_key": "Clave local (Local Key)",
+          "protocol_version": "Versión del protocolo Tuya"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No se pudo conectar con el robot por red local. Revisa IP, Device ID, Local Key y asegúrate de que no esté ocupado por otra integración (ej. Tuya Local)."
+    },
+    "abort": {
+      "already_configured": "Este robot ya está configurado."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configurar Plantas, Mapas y Habitaciones",
+        "description": "Define tus plantas/mapas y los IDs de cada habitación en formato JSON.",
+        "data": {
+          "maps_json": "Mapas y Habitaciones (JSON)",
+          "laser_protocol_version": "Versión de trama láser (0 o 1)"
+        }
+      }
+    },
+    "error": {
+      "invalid_json": "Formato JSON no válido. Debe ser un objeto JSON con los nombres de planta."
+    }
+  },
+  "entity": {
+    "select": {
+      "work_mode": { "name": "Modo (Barrer / Fregar)" },
+      "water_level": { "name": "Nivel de agua" },
+      "carpet_mode": { "name": "Modo alfombras" },
+      "active_map": { "name": "Mapa / Planta activa" }
+    },
+    "switch": {
+      "y_mop": { "name": "Fregado en Y" },
+      "auto_boost": { "name": "Potencia automática en alfombras" },
+      "do_not_disturb": { "name": "No molestar" },
+      "resume_cleaning": { "name": "Reanudar tras carga" },
+      "child_lock": { "name": "Bloqueo infantil" }
+    },
+    "number": {
+      "volume": { "name": "Volumen de voz" },
+      "clean_passes": { "name": "Número de pasadas" }
+    },
+    "sensor": {
+      "battery": { "name": "Batería" },
+      "status": { "name": "Estado" },
+      "clean_time": { "name": "Tiempo de limpieza" },
+      "clean_area": { "name": "Área limpiada" },
+      "side_brush_life": { "name": "Vida cepillo lateral" },
+      "main_brush_life": { "name": "Vida cepillo central" },
+      "filter_life": { "name": "Vida del filtro" },
+      "mop_life": { "name": "Vida de la mopa" },
+      "discovered_rooms": { "name": "Habitaciones detectadas" },
+      "restricted_zones": { "name": "Zonas restringidas activas" }
+    },
+    "binary_sensor": {
+      "mop_installed": { "name": "Mopa instalada" },
+      "fault": { "name": "Error" }
+    }
+  }
+}

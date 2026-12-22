@@ -1,0 +1,223 @@
+"""Unit tests for the pure-Python Tuya LAN & Laser vacuum protocol modules."""
+from __future__ import annotations
+
+import base64
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "custom_components" / "havacum" / "protocol"))
+
+from laser_protocol import (  # noqa: E402
+    CMD_CUSTOM_ROOM_CLEAN,
+    CMD_CUSTOM_ROOM_CLEAN_REPLY,
+    CMD_PARTITION_DIVISION,
+    CMD_PARTITION_MERGE,
+    CMD_ROOM_CLEAN,
+    CMD_ROOM_ORDER,
+    CMD_SET_ROOM_NAME,
+    CMD_USE_MAP,
+    CMD_USE_MAP_REPLY,
+    CMD_VIRTUAL_AREA,
+    CMD_VIRTUAL_WALL,
+    RestrictedZone,
+    VirtualWall,
+    ZONE_MODE_NO_GO,
+    ZONE_MODE_NO_MOP,
+    decode_command_trans,
+    decode_room_clean_0x59,
+    decode_room_names_0x25,
+    decode_virtual_areas_0x39,
+    decode_virtual_walls_0x13,
+    encode_partition_division_0x1c,
+    encode_partition_merge_0x1e,
+    encode_raw_hex,
+    encode_room_clean_0x14,
+    encode_room_clean_0x58,
+    encode_room_order_0x26,
+    encode_set_room_name_0x24,
+    encode_use_map_0x2e,
+    encode_virtual_areas_0x38,
+    encode_virtual_walls_0x12,
+)
+from tuya_client import (  # noqa: E402
+    PREFIX_55AA,
+    SUFFIX_55AA,
+    aes_ecb_decrypt,
+    aes_ecb_encrypt,
+    pack_55aa,
+)
+
+
+class TestTuyaCryptoAndFraming(unittest.TestCase):
+    def test_aes_ecb_roundtrip(self) -> None:
+        key = b"0123456789abcdef"
+        plaintext = b'{"dps":{"1":true,"9":"strong"}}'
+        ciphertext = aes_ecb_encrypt(key, plaintext)
+        self.assertNotEqual(ciphertext, plaintext)
+        self.assertEqual(aes_ecb_decrypt(key, ciphertext), plaintext)
+
+    def test_pack_55aa_crc32(self) -> None:
+        pkt = pack_55aa(seq=1, cmd=0x0A, payload=b"hello", use_hmac=False)
+        prefix, seq, cmd, length = struct.unpack(">IIII", pkt[:16])
+        self.assertEqual(prefix, PREFIX_55AA)
+        self.assertEqual(seq, 1)
+        self.assertEqual(cmd, 0x0A)
+        self.assertEqual(length, len(b"hello") + 8)
+        suffix = struct.unpack(">I", pkt[-4:])[0]
+        self.assertEqual(suffix, SUFFIX_55AA)
+
+
+class TestLaserProtocol(unittest.TestCase):
+    def test_encode_decode_room_clean_v1(self) -> None:
+        b64 = encode_room_clean_0x14([1, 3], clean_times=2, protocol_version=1)
+        frame = decode_command_trans(b64)
+        self.assertIsNotNone(frame)
+        assert frame is not None
+        self.assertEqual(frame.protocol_version, 1)
+        self.assertEqual(frame.cmd, CMD_ROOM_CLEAN)
+        self.assertEqual(frame.data, bytes([2, 2, 1, 3]))
+        self.assertTrue(frame.checksum_valid)
+
+    def test_encode_decode_room_clean_v0(self) -> None:
+        b64 = encode_room_clean_0x14([5], clean_times=1, protocol_version=0)
+        frame = decode_command_trans(b64)
+        self.assertIsNotNone(frame)
+        assert frame is not None
+        self.assertEqual(frame.protocol_version, 0)
+        self.assertEqual(frame.cmd, CMD_ROOM_CLEAN)
+        self.assertEqual(frame.data, bytes([1, 1, 5]))
+        self.assertTrue(frame.checksum_valid)
+
+    def test_encode_decode_use_map_with_local_url(self) -> None:
+        url = "http://192.168.1.50:8123/api/havacum/maps/piso_abajo.bin"
+        b64 = encode_use_map_0x2e(map_id=42, url=url, protocol_version=1)
+        frame = decode_command_trans(b64)
+        self.assertIsNotNone(frame)
+        assert frame is not None
+        self.assertEqual(frame.cmd, CMD_USE_MAP)
+        self.assertTrue(frame.checksum_valid)
+        self.assertIn(url.encode("utf-8"), frame.data)
+        self.assertTrue(any(url in s for s in frame.ascii_strings))
+
+    def test_encode_raw_hex(self) -> None:
+        b64 = encode_raw_hex("aa 00 04 14 01 01 02 18")
+        self.assertEqual(base64.b64decode(b64), bytes.fromhex("aa00041401010218"))
+
+    def test_encode_decode_restricted_zones(self) -> None:
+        zones = [
+            RestrictedZone.from_rect(100, 200, 250, 350, mode=ZONE_MODE_NO_GO, name="Arbol"),
+            RestrictedZone.from_rect(-50, 10, 40, 80, mode=ZONE_MODE_NO_MOP, name="Cables"),
+        ]
+        b64 = encode_virtual_areas_0x38(zones, protocol_version=1)
+        frame = decode_command_trans(b64)
+        self.assertIsNotNone(frame)
+        assert frame is not None
+        self.assertEqual(frame.cmd, CMD_VIRTUAL_AREA)
+        self.assertTrue(frame.checksum_valid)
+        self.assertIn(b"Arbol", frame.data)
+        self.assertIn(b"Cables", frame.data)
+
+    def test_encode_decode_virtual_walls(self) -> None:
+        walls = [VirtualWall(10, 20, 300, 20)]
+        b64 = encode_virtual_walls_0x12(walls, protocol_version=1)
+        frame = decode_command_trans(b64)
+        self.assertIsNotNone(frame)
+        assert frame is not None
+        self.assertEqual(frame.cmd, CMD_VIRTUAL_WALL)
+        self.assertTrue(frame.checksum_valid)
+        self.assertEqual(frame.data[0], 1)
+
+    def test_conga_9590_real_captured_frames(self) -> None:
+        # Real 0x59 reply from Conga 9590: 2 rooms [1, 3], 1x, suction=2(normal), water=1(low), boost=0, mop=1
+        frame_59 = decode_command_trans("qgEAAAALWQECAQMBAQIBAAFm")
+        self.assertIsNotNone(frame_59)
+        assert frame_59 is not None
+        self.assertTrue(frame_59.checksum_valid)
+        self.assertEqual(frame_59.cmd, CMD_CUSTOM_ROOM_CLEAN_REPLY)
+        parsed = decode_room_clean_0x59(frame_59)
+        self.assertEqual(
+            parsed,
+            {
+                "subversion": 1,
+                "room_ids": [1, 3],
+                "mode_flag": 1,
+                "clean_times": 1,
+                "suction": 2,
+                "water_level": 1,
+                "auto_boost": False,
+                "mop_enable": True,
+            },
+        )
+
+        # Verify our 0x58 encoder produces identical data payload to the real 0x59 reply
+        b64_58 = encode_room_clean_0x58([1, 3], clean_times=1, suction=2, water_level=1, auto_boost=False, mop_enable=True)
+        frame_58 = decode_command_trans(b64_58)
+        assert frame_58 is not None
+        self.assertEqual(frame_58.cmd, CMD_CUSTOM_ROOM_CLEAN)
+        self.assertEqual(frame_58.data, frame_59.data)
+        self.assertTrue(frame_58.checksum_valid)
+
+        # Real 0xAB map switch ACK (0x2F = 0x01)
+        frame_2f = decode_command_trans("qwAAAAACLwEw")
+        assert frame_2f is not None
+        self.assertEqual(frame_2f.cmd, CMD_USE_MAP_REPLY)
+        self.assertEqual(frame_2f.data, b"\x01")
+        self.assertTrue(frame_2f.checksum_valid)
+
+        # Real 0x39 restricted zone captured from Conga 9590
+        frame_39 = decode_command_trans("qgEAAAApOQEBAAT6wQGo/AwARfuo/+f6XgFLAAAAAAAAAAAAAAAAAAAAAAAAAAAd")
+        assert frame_39 is not None
+        self.assertTrue(frame_39.checksum_valid)
+        zones = decode_virtual_areas_0x39(frame_39)
+        self.assertIsNotNone(zones)
+        assert zones is not None
+        self.assertEqual(len(zones), 1)
+        self.assertEqual(zones[0].mode, ZONE_MODE_NO_GO)
+        self.assertEqual(zones[0].points, [(-1343, 424), (-1012, 69), (-1112, -25), (-1442, 331)])
+
+        # Real 0x13 virtual walls captured from Conga 9590 (0 walls)
+        frame_13 = decode_command_trans("qgEAAAACEwAT")
+        assert frame_13 is not None
+        self.assertEqual(decode_virtual_walls_0x13(frame_13), [])
+
+    def test_split_merge_rename_order_rooms(self) -> None:
+        # Split room 2 along (-100, 0) -> (100, 0)
+        f_split = decode_command_trans(encode_partition_division_0x1c(2, -100, 0, 100, 0))
+        assert f_split is not None
+        self.assertEqual(f_split.cmd, CMD_PARTITION_DIVISION)
+        self.assertTrue(f_split.checksum_valid)
+        self.assertEqual(f_split.data[0], 2)
+
+        # Merge rooms 2 and 5
+        f_merge = decode_command_trans(encode_partition_merge_0x1e(2, 5))
+        assert f_merge is not None
+        self.assertEqual(f_merge.cmd, CMD_PARTITION_MERGE)
+        self.assertTrue(f_merge.checksum_valid)
+        self.assertEqual(f_merge.data, bytes([2, 5]))
+
+        # Rename rooms (roundtrip encode 0x24 -> decode 0x25)
+        f_name = decode_command_trans(encode_set_room_name_0x24({1: "Cocina", 3: "Comedor"}))
+        assert f_name is not None
+        self.assertEqual(f_name.cmd, CMD_SET_ROOM_NAME)
+        self.assertTrue(f_name.checksum_valid)
+        self.assertEqual(decode_room_names_0x25(f_name), {1: "Cocina", 3: "Comedor"})
+
+        # Room cleaning order
+        f_ord = decode_command_trans(encode_room_order_0x26([3, 1, 7]))
+        assert f_ord is not None
+        self.assertEqual(f_ord.cmd, CMD_ROOM_ORDER)
+        self.assertTrue(f_ord.checksum_valid)
+        self.assertEqual(f_ord.data, bytes([3, 3, 1, 7]))
+
+    def test_invalid_room_clean_args(self) -> None:
+        with self.assertRaises(ValueError):
+            encode_room_clean_0x14([])
+        with self.assertRaises(ValueError):
+            encode_room_clean_0x14([1], clean_times=5)
+
+
+if __name__ == "__main__":
+    unittest.main()

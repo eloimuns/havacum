@@ -1,0 +1,127 @@
+"""Sensor entities for battery, cleaning stats, status, and consumables."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import AREA_SQUARE_METERS, PERCENTAGE, UnitOfTime
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import (
+    DOMAIN,
+    DP_BATTERY,
+    DP_CLEAN_AREA,
+    DP_CLEAN_TIME,
+    DP_EDGE_BRUSH_LIFE,
+    DP_FILTER_LIFE,
+    DP_MOP_LIFE,
+    DP_ROLL_BRUSH_LIFE,
+    DP_STATUS,
+)
+from .coordinator import HavacumCoordinator
+from .entity import HavacumEntity
+
+
+@dataclass(frozen=True)
+class DpSensorSpec:
+    key: str
+    dp_id: str
+    unit: str | None = None
+    device_class: SensorDeviceClass | None = None
+    state_class: SensorStateClass | None = None
+    icon: str | None = None
+
+
+SENSOR_SPECS = [
+    DpSensorSpec("battery", DP_BATTERY, PERCENTAGE, SensorDeviceClass.BATTERY, SensorStateClass.MEASUREMENT),
+    DpSensorSpec("status", DP_STATUS, icon="mdi:robot-vacuum"),
+    DpSensorSpec("clean_time", DP_CLEAN_TIME, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, SensorStateClass.MEASUREMENT, "mdi:timer-outline"),
+    DpSensorSpec("clean_area", DP_CLEAN_AREA, AREA_SQUARE_METERS, None, SensorStateClass.MEASUREMENT, "mdi:texture-box"),
+    DpSensorSpec("side_brush_life", DP_EDGE_BRUSH_LIFE, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, icon="mdi:broom"),
+    DpSensorSpec("main_brush_life", DP_ROLL_BRUSH_LIFE, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, icon="mdi:brush"),
+    DpSensorSpec("filter_life", DP_FILTER_LIFE, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, icon="mdi:air-filter"),
+    DpSensorSpec("mop_life", DP_MOP_LIFE, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, icon="mdi:water-outline"),
+]
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    coordinator: HavacumCoordinator = hass.data[DOMAIN][entry.entry_id]
+    entities: list[SensorEntity] = [HavacumDpSensor(coordinator, spec) for spec in SENSOR_SPECS]
+    entities.extend(
+        [
+            HavacumDiscoveredRoomsSensor(coordinator),
+            HavacumRestrictedZonesSensor(coordinator),
+        ]
+    )
+    async_add_entities(entities)
+
+
+class HavacumDiscoveredRoomsSensor(HavacumEntity, SensorEntity):
+    """Auto-discovered room IDs learned passively from robot DP 15 (0x59) reports."""
+
+    _attr_translation_key = "discovered_rooms"
+    _attr_icon = "mdi:floor-plan"
+
+    def __init__(self, coordinator: HavacumCoordinator) -> None:
+        super().__init__(coordinator, "discovered_rooms")
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.discovered_room_ids)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        return {
+            "room_ids": self.coordinator.discovered_room_ids,
+            "room_names": self.coordinator.discovered_room_names,
+            "last_room_clean": self.coordinator.last_room_clean,
+        }
+
+
+class HavacumRestrictedZonesSensor(HavacumEntity, SensorEntity):
+    """Active restricted zones (no-go / no-mop) read automatically from robot DP 15 (0x39)."""
+
+    _attr_translation_key = "restricted_zones"
+    _attr_icon = "mdi:cancel"
+
+    def __init__(self, coordinator: HavacumCoordinator) -> None:
+        super().__init__(coordinator, "restricted_zones")
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.active_restricted_zones)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        return {
+            "zones": self.coordinator.active_restricted_zones,
+            "virtual_walls": self.coordinator.active_virtual_walls,
+        }
+
+
+class HavacumDpSensor(HavacumEntity, SensorEntity):
+    """Sensor bound to a Tuya DP."""
+
+    def __init__(self, coordinator: HavacumCoordinator, spec: DpSensorSpec) -> None:
+        super().__init__(coordinator, spec.key)
+        self._spec = spec
+        self._attr_translation_key = spec.key
+        self._attr_native_unit_of_measurement = spec.unit
+        self._attr_device_class = spec.device_class
+        self._attr_state_class = spec.state_class
+        if spec.icon:
+            self._attr_icon = spec.icon
+
+    @property
+    def native_value(self) -> str | int | float | None:
+        return self.dps.get(self._spec.dp_id)

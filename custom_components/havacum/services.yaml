@@ -1,0 +1,246 @@
+clean_rooms:
+  name: Clean rooms
+  description: Clean one or more rooms by name or numeric room ID using 100% local Tuya protocol.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID if multiple vacuums are configured.
+      selector:
+        text:
+    rooms:
+      name: Rooms
+      description: List of room names (as configured in Options) or numeric room IDs.
+      required: true
+      example:
+        - Cocina
+        - Comedor
+      selector:
+        object:
+    passes:
+      name: Passes
+      description: Number of cleaning passes (1-3).
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 3
+          mode: box
+    work_mode:
+      name: Cleaning mode
+      description: Override sweep/mop mode before starting.
+      selector:
+        select:
+          options:
+            - both_work
+            - only_sweep
+            - only_mop
+    suction:
+      name: Suction power
+      description: Override suction power before starting.
+      selector:
+        select:
+          options:
+            - close
+            - gentle
+            - normal
+            - strong
+            - max
+    water_level:
+      name: Water level
+      description: Override mopping water flow before starting.
+      selector:
+        select:
+          options:
+            - close
+            - low
+            - middle
+            - high
+    map_name:
+      name: Floor / Map name
+      description: Optional floor name to resolve room names against.
+      selector:
+        text:
+
+switch_map:
+  name: Switch floor map
+  description: Switch the active saved map (e.g. downstairs / upstairs) locally.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID if multiple vacuums are configured.
+      selector:
+        text:
+    map_name:
+      name: Map name
+      description: Name of the configured floor/map (e.g. Piso abajo).
+      selector:
+        text:
+    map_id:
+      name: Map ID
+      description: Optional numeric map ID override.
+      selector:
+        number:
+          min: 0
+          max: 99999999
+          mode: box
+    url:
+      name: Local Map URL
+      description: Optional local HTTP URL for the .bin map file.
+      selector:
+        text:
+
+set_restricted_zones:
+  name: Set restricted zones (No-Go / No-Mop)
+  description: Configure restricted zones (e.g. Christmas tree, cables) on the active map locally via DP 15.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      selector:
+        text:
+    zones:
+      name: Zones
+      description: List of zone dicts with x1, y1, x2, y2 (or points), mode (no_go, no_mop, no_sweep), and optional name. Empty list clears all zones.
+      required: true
+      example:
+        - name: Arbol
+          mode: no_go
+          x1: 100
+          y1: 200
+          x2: 250
+          y2: 350
+      selector:
+        object:
+
+set_virtual_walls:
+  name: Set virtual walls
+  description: Configure straight virtual barrier lines on the active map locally via DP 15.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      selector:
+        text:
+    walls:
+      name: Walls
+      description: List of wall dicts with x1, y1, x2, y2 coordinates. Empty list clears all walls.
+      required: true
+      example:
+        - x1: 50
+          y1: 100
+          x2: 300
+          y2: 100
+      selector:
+        object:
+
+split_room:
+  name: Split room
+  description: Split a room into two rooms along a cut line (x1, y1)-(x2, y2) locally via DP 15 (0x1C).
+  fields:
+    entry_id:
+      name: Config Entry ID
+      selector:
+        text:
+    room:
+      name: Room (ID or name)
+      required: true
+      selector:
+        text:
+    x1:
+      name: Cut start X
+      required: true
+      selector:
+        number:
+          min: -32768
+          max: 32767
+          mode: box
+    y1:
+      name: Cut start Y
+      required: true
+      selector:
+        number:
+          min: -32768
+          max: 32767
+          mode: box
+    x2:
+      name: Cut end X
+      required: true
+      selector:
+        number:
+          min: -32768
+          max: 32767
+          mode: box
+    y2:
+      name: Cut end Y
+      required: true
+      selector:
+        number:
+          min: -32768
+          max: 32767
+          mode: box
+
+merge_rooms:
+  name: Merge rooms
+  description: Merge two adjacent rooms locally via DP 15 (0x1E).
+  fields:
+    entry_id:
+      name: Config Entry ID
+      selector:
+        text:
+    room_1:
+      name: First room (ID or name)
+      required: true
+      selector:
+        text:
+    room_2:
+      name: Second room (ID or name)
+      required: true
+      selector:
+        text:
+
+rename_rooms:
+  name: Rename rooms
+  description: Rename one or more rooms directly on the robot locally via DP 15 (0x24).
+  fields:
+    entry_id:
+      name: Config Entry ID
+      selector:
+        text:
+    rooms:
+      name: Room ID to Name mapping
+      required: true
+      example:
+        "1": "Cocina"
+        "3": "Comedor"
+      selector:
+        object:
+
+set_room_order:
+  name: Set room cleaning order
+  description: Set the preferred room cleaning order locally via DP 15 (0x26).
+  fields:
+    entry_id:
+      name: Config Entry ID
+      selector:
+        text:
+    rooms:
+      name: Ordered list of rooms (IDs or names)
+      required: true
+      example:
+        - Cocina
+        - Comedor
+      selector:
+        object:
+
+send_raw_command:
+  name: Send raw DP 15 command
+  description: Send a raw hexadecimal payload to DP 15 (command_trans) for protocol testing.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      selector:
+        text:
+    hex_payload:
+      name: Hex payload
+      description: Hexadecimal bytes to encode as Base64 and send to DP 15.
+      required: true
+      selector:
+        text:

@@ -1,0 +1,14 @@
+{
+  "domain": "havacum",
+  "name": "HA Vacuum (Conga / Tuya Local Laser)",
+  "codeowners": ["@eloimuns"],
+  "config_flow": true,
+  "dependencies": ["http"],
+  "documentation": "https://github.com/eloimuns/havacum",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/eloimuns/havacum/issues",
+  "loggers": ["custom_components.havacum"],
+  "requirements": [],
+  "version": "0.1.0"
+}

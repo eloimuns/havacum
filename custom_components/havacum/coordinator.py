@@ -1,0 +1,450 @@
+"""DataUpdateCoordinator for HA Vacuum (100% local Tuya push + fallback poll)."""
+from __future__ import annotations
+
+import logging
+from datetime import timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_NAME
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .const import (
+    CONF_DEVICE_ID,
+    CONF_LOCAL_KEY,
+    CONF_MAPS,
+    CONF_PROTOCOL_SUBVERSION,
+    CONF_PROTOCOL_VERSION,
+    DEFAULT_PROTOCOL_VERSION,
+    DOMAIN,
+    DP_AUTO_BOOST,
+    DP_CARPET_PREFER,
+    DP_CISTERN,
+    DP_CLEAN_TIMES,
+    DP_COMMAND_TRANS,
+    DP_MODE,
+    DP_PAUSE,
+    DP_POWER_GO,
+    DP_SUCTION,
+    DP_SWITCH_CHARGE,
+    DP_WORK_MODE,
+    STORAGE_KEY,
+    STORAGE_VERSION,
+    SUCTION_TO_INT,
+    WATER_TO_INT,
+)
+from .protocol import (
+    AsyncTuyaClient,
+    RestrictedZone,
+    VirtualWall,
+    ZONE_MODE_NO_GO,
+    ZONE_MODE_NO_MOP,
+    ZONE_MODE_NO_SWEEP,
+    decode_command_trans,
+    decode_room_clean_0x59,
+    decode_room_names_0x25,
+    decode_virtual_areas_0x39,
+    decode_virtual_walls_0x13,
+    encode_partition_division_0x1c,
+    encode_partition_merge_0x1e,
+    encode_raw_hex,
+    encode_room_clean_0x14,
+    encode_room_clean_0x58,
+    encode_room_order_0x26,
+    encode_set_room_name_0x24,
+    encode_use_map_0x2e,
+    encode_virtual_areas_0x38,
+    encode_virtual_walls_0x12,
+)
+
+ZONE_MODE_BY_NAME = {
+    "no_go": ZONE_MODE_NO_GO,
+    "no_sweep": ZONE_MODE_NO_SWEEP,
+    "no_mop": ZONE_MODE_NO_MOP,
+}
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Coordinates 100% local state and commands with a Tuya Laser Vacuum."""
+
+    config_entry: ConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_{entry.entry_id}",
+            update_interval=timedelta(seconds=60),
+        )
+        self.config_entry = entry
+        self.device_name: str = entry.data.get(CONF_NAME, "Conga 9590")
+        self.host: str = entry.data[CONF_HOST]
+        self.device_id: str = entry.data[CONF_DEVICE_ID]
+        self.protocol_version: str = entry.data.get(CONF_PROTOCOL_VERSION, DEFAULT_PROTOCOL_VERSION)
+
+        self.client = AsyncTuyaClient(
+            host=self.host,
+            device_id=self.device_id,
+            local_key=entry.data[CONF_LOCAL_KEY],
+            version=self.protocol_version,
+        )
+        self._dps: dict[str, Any] = {}
+        self.active_map_name: str | None = None
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}.{entry.entry_id}")
+        self.discovered_room_ids: list[int] = []
+        self.discovered_room_names: dict[int, str] = {}
+        self.last_room_clean: dict[str, Any] | None = None
+        self.active_restricted_zones: list[dict[str, Any]] = []
+        self.active_virtual_walls: list[dict[str, Any]] = []
+
+    @property
+    def maps_config(self) -> dict[str, dict[str, Any]]:
+        """Return configured floors/maps from entry options.
+
+        Schema:
+          {
+            "Piso abajo": {
+              "map_id": 1,
+              "url": "",            # optional local URL e.g. http://HA_IP:8123/api/havacum/maps/piso_abajo.bin
+              "raw_hex": "",        # optional exact captured hex frame override
+              "rooms": {"Cocina": 1, "Comedor": 2}
+            },
+            "Piso arriba": { ... }
+          }
+        """
+        raw = self.config_entry.options.get(CONF_MAPS, {})
+        return raw if isinstance(raw, dict) else {}
+
+    @property
+    def laser_protocol_version(self) -> int:
+        return int(self.config_entry.options.get(CONF_PROTOCOL_SUBVERSION, 1))
+
+    def get_active_rooms_map(self) -> dict[str, int]:
+        """Return room name -> room_id dictionary for the active map (or merged across maps)."""
+        maps = self.maps_config
+        if self.active_map_name and self.active_map_name in maps:
+            rooms = maps[self.active_map_name].get("rooms", {})
+            if isinstance(rooms, dict):
+                return {str(k): int(v) for k, v in rooms.items()}
+        merged: dict[str, int] = {}
+        for cfg in maps.values():
+            rooms = cfg.get("rooms", {})
+            if isinstance(rooms, dict):
+                for k, v in rooms.items():
+                    merged[str(k)] = int(v)
+        return merged
+
+    async def async_start_client(self) -> None:
+        """Load persisted auto-discovered rooms/zones, query initial DPs, and start push listener."""
+        saved = await self._store.async_load()
+        if isinstance(saved, dict):
+            self.discovered_room_ids = sorted({int(r) for r in saved.get("discovered_room_ids", [])})
+            raw_names = saved.get("discovered_room_names", {})
+            if isinstance(raw_names, dict):
+                self.discovered_room_names = {int(k): str(v) for k, v in raw_names.items() if v}
+            self.active_restricted_zones = list(saved.get("active_restricted_zones", []))
+            self.active_virtual_walls = list(saved.get("active_virtual_walls", []))
+            if isinstance(saved.get("active_map_name"), str):
+                self.active_map_name = saved["active_map_name"]
+
+        try:
+            initial_dps = await self.client.query_dps()
+            self._dps.update(initial_dps)
+            self._inspect_dp15(initial_dps)
+            self.async_set_updated_data(dict(self._dps))
+        except Exception as err:
+            _LOGGER.warning("Initial local query failed for %s: %s", self.host, err)
+        self.client.start_background(on_dps=self._handle_dp_push)
+
+    async def async_shutdown(self) -> None:
+        await self.client.close()
+        await super().async_shutdown()
+
+    def _inspect_dp15(self, dps: dict[str, Any]) -> bool:
+        """Auto-discover room IDs, restricted zones, and virtual walls from incoming DP 15 frames."""
+        raw_val = dps.get(DP_COMMAND_TRANS)
+        if not isinstance(raw_val, str):
+            return False
+        frame = decode_command_trans(raw_val)
+        if frame is None or not frame.checksum_valid:
+            return False
+
+        changed = False
+        parsed_59 = decode_room_clean_0x59(frame)
+        if parsed_59 is not None:
+            self.last_room_clean = parsed_59
+            rids = parsed_59.get("room_ids", [])
+            if isinstance(rids, list):
+                merged = sorted(set(self.discovered_room_ids) | {int(r) for r in rids})
+                if merged != self.discovered_room_ids:
+                    self.discovered_room_ids = merged
+                    changed = True
+
+        zones = decode_virtual_areas_0x39(frame)
+        if zones is not None:
+            serialized_zones = [
+                {"name": z.name, "mode": z.mode, "points": [list(p) for p in z.points]}
+                for z in zones
+            ]
+            if serialized_zones != self.active_restricted_zones:
+                self.active_restricted_zones = serialized_zones
+                changed = True
+
+        walls = decode_virtual_walls_0x13(frame)
+        if walls is not None:
+            serialized_walls = [
+                {"x1": w.x1, "y1": w.y1, "x2": w.x2, "y2": w.y2}
+                for w in walls
+            ]
+            if serialized_walls != self.active_virtual_walls:
+                self.active_virtual_walls = serialized_walls
+                changed = True
+
+        room_names = decode_room_names_0x25(frame)
+        if room_names:
+            for rid, rname in room_names.items():
+                if rname and self.discovered_room_names.get(rid) != rname:
+                    self.discovered_room_names[rid] = rname
+                    changed = True
+                if rid not in self.discovered_room_ids:
+                    self.discovered_room_ids = sorted(set(self.discovered_room_ids) | {rid})
+                    changed = True
+
+        return changed
+
+    async def _async_save_discovered(self) -> None:
+        await self._store.async_save(
+            {
+                "discovered_room_ids": self.discovered_room_ids,
+                "discovered_room_names": {str(k): v for k, v in self.discovered_room_names.items()},
+                "active_restricted_zones": self.active_restricted_zones,
+                "active_virtual_walls": self.active_virtual_walls,
+                "active_map_name": self.active_map_name,
+            }
+        )
+
+    def _handle_dp_push(self, dps: dict[str, Any]) -> None:
+        self._dps.update(dps)
+        if self._inspect_dp15(dps):
+            self.hass.async_create_task(self._async_save_discovered())
+        self.async_set_updated_data(dict(self._dps))
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        """Fallback poll to keep state in sync if a push was missed."""
+        try:
+            fresh = await self.client.query_dps()
+            if fresh:
+                self._dps.update(fresh)
+            return dict(self._dps)
+        except Exception as err:
+            if self._dps:
+                _LOGGER.debug("Fallback poll failed for %s: %s", self.host, err)
+                return dict(self._dps)
+            raise UpdateFailed(f"Error communicating with {self.host}: {err}") from err
+
+    # --- High-level local control methods ---
+
+    async def async_set_dp(self, dp_id: str, value: Any) -> None:
+        await self.client.set_dps({dp_id: value})
+        self._dps[str(dp_id)] = value
+        self.async_set_updated_data(dict(self._dps))
+
+    async def async_set_dps(self, dps: dict[str, Any]) -> None:
+        await self.client.set_dps(dps)
+        for k, v in dps.items():
+            self._dps[str(k)] = v
+        self.async_set_updated_data(dict(self._dps))
+
+    async def async_start(self) -> None:
+        await self.async_set_dps({DP_MODE: "smart", DP_PAUSE: False, DP_POWER_GO: True})
+
+    async def async_pause(self) -> None:
+        await self.async_set_dp(DP_PAUSE, True)
+
+    async def async_stop(self) -> None:
+        await self.async_set_dp(DP_POWER_GO, False)
+
+    async def async_return_to_base(self) -> None:
+        await self.async_set_dps({DP_SWITCH_CHARGE: True, DP_MODE: "chargego"})
+
+    async def async_set_suction(self, suction: str) -> None:
+        await self.async_set_dp(DP_SUCTION, suction)
+
+    async def async_set_water_level(self, level: str) -> None:
+        await self.async_set_dp(DP_CISTERN, level)
+
+    async def async_set_work_mode(self, mode: str) -> None:
+        await self.async_set_dp(DP_WORK_MODE, mode)
+
+    async def async_set_carpet_mode(self, mode: str) -> None:
+        await self.async_set_dp(DP_CARPET_PREFER, mode)
+
+    def resolve_room_ids(self, rooms: list[str | int], map_name: str | None = None) -> list[int]:
+        """Resolve room names (case-insensitive) or numeric IDs into integer room IDs."""
+        if map_name and map_name in self.maps_config:
+            lookup = {k.lower(): int(v) for k, v in self.maps_config[map_name].get("rooms", {}).items()}
+        else:
+            lookup = {k.lower(): v for k, v in self.get_active_rooms_map().items()}
+
+        resolved: list[int] = []
+        for item in rooms:
+            if isinstance(item, int):
+                resolved.append(item)
+            elif isinstance(item, str) and item.strip().isdigit():
+                resolved.append(int(item.strip()))
+            elif isinstance(item, str):
+                key = item.strip().lower()
+                if key not in lookup:
+                    raise ValueError(f"Unknown room '{item}'. Configured rooms: {sorted(lookup.keys())}")
+                resolved.append(lookup[key])
+            else:
+                raise ValueError(f"Invalid room identifier: {item!r}")
+        return resolved
+
+    async def async_clean_rooms(
+        self,
+        rooms: list[str | int],
+        *,
+        passes: int = 1,
+        work_mode: str | None = None,
+        suction: str | None = None,
+        water_level: str | None = None,
+        auto_boost: bool | None = None,
+        map_name: str | None = None,
+    ) -> None:
+        """Start selective room cleaning via Conga 9590 DP 15 opcode 0x58."""
+        room_ids = self.resolve_room_ids(rooms, map_name=map_name)
+
+        eff_suction = suction or str(self._dps.get(DP_SUCTION, "normal"))
+        eff_water = water_level or str(self._dps.get(DP_CISTERN, "close"))
+        eff_mode = work_mode or str(self._dps.get(DP_WORK_MODE, "both_work"))
+        eff_boost = bool(self._dps.get(DP_AUTO_BOOST, False)) if auto_boost is None else bool(auto_boost)
+
+        if eff_mode == "only_sweep":
+            eff_water = "close"
+            mop_enable = False
+        elif eff_mode == "only_mop":
+            mop_enable = True
+            if eff_water == "close":
+                eff_water = "middle"
+        else:
+            mop_enable = eff_water != "close"
+
+        suction_int = SUCTION_TO_INT.get(eff_suction, 2)
+        water_int = WATER_TO_INT.get(eff_water, 0)
+
+        payload_b64 = encode_room_clean_0x58(
+            room_ids,
+            clean_times=passes,
+            suction=suction_int,
+            water_level=water_int,
+            auto_boost=eff_boost,
+            mop_enable=mop_enable,
+            protocol_version=self.laser_protocol_version,
+        )
+        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+
+    async def async_switch_map(self, map_name: str | None = None, map_id: int | None = None, url: str = "") -> None:
+        """Switch active floor/map locally via DP 15 (command_trans)."""
+        raw_hex = ""
+        if map_name:
+            cfg = self.maps_config.get(map_name)
+            if cfg is None:
+                raise ValueError(f"Unknown map '{map_name}'. Configured maps: {list(self.maps_config.keys())}")
+            map_id = int(cfg.get("map_id", 0))
+            url = url or str(cfg.get("url", ""))
+            raw_hex = str(cfg.get("raw_hex", ""))
+
+        if raw_hex:
+            payload_b64 = encode_raw_hex(raw_hex)
+        elif map_id is not None:
+            payload_b64 = encode_use_map_0x2e(
+                map_id=map_id,
+                url=url,
+                protocol_version=self.laser_protocol_version,
+            )
+        else:
+            raise ValueError("Either map_name or map_id must be provided")
+
+        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+        if map_name:
+            self.active_map_name = map_name
+            self.async_set_updated_data(dict(self._dps))
+
+    async def async_set_restricted_zones(self, zones: list[dict[str, Any]]) -> None:
+        """Send restricted (no-go / no-mop) zones to the robot locally via DP 15 (0x38)."""
+        parsed: list[RestrictedZone] = []
+        for z in zones:
+            mode_val = z.get("mode", "no_go")
+            mode = ZONE_MODE_BY_NAME[mode_val] if isinstance(mode_val, str) else int(mode_val)
+            name = str(z.get("name", ""))
+            if "points" in z:
+                pts = [(int(p[0]), int(p[1])) for p in z["points"]]
+                parsed.append(RestrictedZone(points=pts, mode=mode, name=name))
+            else:
+                parsed.append(
+                    RestrictedZone.from_rect(
+                        int(z["x1"]),
+                        int(z["y1"]),
+                        int(z["x2"]),
+                        int(z["y2"]),
+                        mode=mode,
+                        name=name,
+                    )
+                )
+        payload_b64 = encode_virtual_areas_0x38(parsed, protocol_version=self.laser_protocol_version)
+        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+
+    async def async_set_virtual_walls(self, walls: list[dict[str, Any]]) -> None:
+        """Send virtual barrier lines to the robot locally via DP 15 (0x12)."""
+        parsed = [
+            VirtualWall(int(w["x1"]), int(w["y1"]), int(w["x2"]), int(w["y2"]))
+            for w in walls
+        ]
+        payload_b64 = encode_virtual_walls_0x12(parsed, protocol_version=self.laser_protocol_version)
+        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+
+    async def async_split_room(self, room: str | int, x1: int, y1: int, x2: int, y2: int) -> None:
+        """Split a room along a line (x1, y1)-(x2, y2) locally via DP 15 (0x1C)."""
+        rid = self.resolve_room_ids([room])[0]
+        payload_b64 = encode_partition_division_0x1c(
+            rid, x1, y1, x2, y2, protocol_version=self.laser_protocol_version
+        )
+        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+
+    async def async_merge_rooms(self, room_1: str | int, room_2: str | int) -> None:
+        """Merge two adjacent rooms locally via DP 15 (0x1E)."""
+        rid1, rid2 = self.resolve_room_ids([room_1, room_2])
+        payload_b64 = encode_partition_merge_0x1e(
+            rid1, rid2, protocol_version=self.laser_protocol_version
+        )
+        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+
+    async def async_rename_rooms(self, rooms: dict[str | int, str]) -> None:
+        """Rename one or more rooms on the robot locally via DP 15 (0x24)."""
+        resolved: dict[int, str] = {}
+        for k, name in rooms.items():
+            rid = self.resolve_room_ids([k])[0]
+            resolved[rid] = str(name)
+        payload_b64 = encode_set_room_name_0x24(
+            resolved, protocol_version=self.laser_protocol_version
+        )
+        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+        self.discovered_room_names.update(resolved)
+        self.discovered_room_ids = sorted(set(self.discovered_room_ids) | set(resolved.keys()))
+        await self._async_save_discovered()
+
+    async def async_set_room_order(self, rooms: list[str | int]) -> None:
+        """Set cleaning sequence order locally via DP 15 (0x26)."""
+        rids = self.resolve_room_ids(rooms)
+        payload_b64 = encode_room_order_0x26(rids, protocol_version=self.laser_protocol_version)
+        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+
+    async def async_send_raw_command(self, hex_payload: str) -> None:
+        """Send an arbitrary hex frame directly to DP 15 (command_trans)."""
+        payload_b64 = encode_raw_hex(hex_payload)
+        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)

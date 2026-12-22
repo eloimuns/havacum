@@ -1,0 +1,73 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Local Tuya Laser Vacuum",
+        "description": "Enter your vacuum's local network credentials (100% local, zero cloud traffic).",
+        "data": {
+          "name": "Device Name",
+          "host": "Local IP Address",
+          "device_id": "Tuya Device ID (Virtual ID)",
+          "local_key": "Tuya Local Key",
+          "protocol_version": "Tuya Protocol Version"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the vacuum over LAN. Verify IP, Device ID, Local Key, and ensure no other Tuya Local client is holding the socket."
+    },
+    "abort": {
+      "already_configured": "This vacuum is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure Floors, Maps & Rooms",
+        "description": "Define your floor maps and room IDs as JSON.",
+        "data": {
+          "maps_json": "Maps & Rooms (JSON)",
+          "laser_protocol_version": "Laser Protocol Framing Version (0 or 1)"
+        }
+      }
+    },
+    "error": {
+      "invalid_json": "Invalid JSON format. Must be a JSON object mapping floor names to settings."
+    }
+  },
+  "entity": {
+    "select": {
+      "work_mode": { "name": "Cleaning mode" },
+      "water_level": { "name": "Water level" },
+      "carpet_mode": { "name": "Carpet mode" },
+      "active_map": { "name": "Active floor map" }
+    },
+    "switch": {
+      "y_mop": { "name": "Y-pattern mop" },
+      "auto_boost": { "name": "Carpet auto boost" },
+      "do_not_disturb": { "name": "Do not disturb" },
+      "resume_cleaning": { "name": "Resume after charge" },
+      "child_lock": { "name": "Child lock" }
+    },
+    "number": {
+      "volume": { "name": "Voice volume" },
+      "clean_passes": { "name": "Cleaning passes" }
+    },
+    "sensor": {
+      "battery": { "name": "Battery" },
+      "status": { "name": "Status" },
+      "clean_time": { "name": "Cleaning time" },
+      "clean_area": { "name": "Cleaned area" },
+      "side_brush_life": { "name": "Side brush life" },
+      "main_brush_life": { "name": "Main brush life" },
+      "filter_life": { "name": "Filter life" },
+      "mop_life": { "name": "Mop life" },
+      "discovered_rooms": { "name": "Discovered rooms" },
+      "restricted_zones": { "name": "Restricted zones" }
+    },
+    "binary_sensor": {
+      "mop_installed": { "name": "Mop installed" },
+      "fault": { "name": "Fault" }
+    }
+  }
+}
