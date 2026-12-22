@@ -1,8 +1,9 @@
-"""Config flow and Options flow for HA Vacuum (100% local Tuya Laser)."""
+"""Config flow and visual menu-driven OptionsFlow (zero JSON!) for HA Vacuum."""
 from __future__ import annotations
 
-import json
+import copy
 import logging
+from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
@@ -20,7 +21,9 @@ from .const import (
     DEFAULT_NAME,
     DEFAULT_PROTOCOL_VERSION,
     DOMAIN,
+    MAP_URL_PREFIX,
 )
+from .map_server import MAPS_DIR_NAME
 from .protocol import AsyncTuyaClient
 
 _LOGGER = logging.getLogger(__name__)
@@ -85,43 +88,163 @@ class HavacumConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class HavacumOptionsFlow(config_entries.OptionsFlow):
-    """Configure floors/maps, room names/IDs, and laser protocol version from HA UI."""
+    """Visual menu-driven configuration for floors, rooms, and local map files (no JSON!)."""
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        errors: dict[str, str] = {}
+    def _current_maps(self) -> dict[str, dict[str, Any]]:
+        raw = self.config_entry.options.get(CONF_MAPS, {})
+        return copy.deepcopy(raw) if isinstance(raw, dict) else {}
 
-        if user_input is not None:
-            raw_json = user_input.get("maps_json", "{}").strip() or "{}"
-            try:
-                parsed = json.loads(raw_json)
-                if not isinstance(parsed, dict):
-                    raise ValueError("JSON root must be an object mapping floor names to settings")
-                return self.async_create_entry(
-                    title="",
-                    data={
-                        CONF_MAPS: parsed,
-                        CONF_PROTOCOL_SUBVERSION: int(user_input[CONF_PROTOCOL_SUBVERSION]),
-                    },
-                )
-            except Exception:
-                errors["maps_json"] = "invalid_json"
+    def _current_subver(self) -> int:
+        return int(self.config_entry.options.get(CONF_PROTOCOL_SUBVERSION, 1))
 
-        current_maps = self.config_entry.options.get(
-            CONF_MAPS,
-            {
-                "Piso abajo": {"map_id": 1, "url": "", "rooms": {"Cocina": 1, "Comedor": 2}},
-                "Piso arriba": {"map_id": 2, "url": "", "rooms": {"Dormitorio": 1}},
+    def _save_options(self, maps: dict[str, dict[str, Any]], subver: int | None = None) -> FlowResult:
+        return self.async_create_entry(
+            title="",
+            data={
+                CONF_MAPS: maps,
+                CONF_PROTOCOL_SUBVERSION: self._current_subver() if subver is None else int(subver),
             },
         )
-        current_subver = int(self.config_entry.options.get(CONF_PROTOCOL_SUBVERSION, 1))
+
+    def _list_local_map_files(self) -> list[str]:
+        maps_dir = Path(self.hass.config.path(MAPS_DIR_NAME))
+        if not maps_dir.is_dir():
+            return [""]
+        files = sorted(
+            p.name
+            for p in maps_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in (".bin", ".png", ".jpg", ".jpeg")
+        )
+        return [""] + files
+
+    def _get_discovered_info(self) -> tuple[list[int], dict[int, str]]:
+        coord = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+        if coord is None:
+            return [], {}
+        return list(coord.discovered_room_ids), dict(coord.discovered_room_names)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Main visual options menu."""
+        menu_options = ["add_map", "add_room"]
+        if self._current_maps():
+            menu_options.append("delete_item")
+        menu_options.append("advanced")
+        return self.async_show_menu(step_id="init", menu_options=menu_options)
+
+    async def async_step_add_map(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Add or update a floor / map without writing JSON."""
+        errors: dict[str, str] = {}
+        maps = self._current_maps()
+        local_files = self._list_local_map_files()
+
+        if user_input is not None:
+            floor_name = user_input["floor_name"].strip()
+            if not floor_name:
+                errors["floor_name"] = "required"
+            else:
+                existing = maps.get(floor_name, {})
+                map_file = user_input.get("map_file", "").strip()
+                url = user_input.get("url", "").strip()
+                if not url and map_file.endswith(".bin"):
+                    url = f"{MAP_URL_PREFIX}/{map_file}"
+                maps[floor_name] = {
+                    "map_id": int(user_input["map_id"]),
+                    "map_file": map_file,
+                    "url": url,
+                    "rooms": existing.get("rooms", {}),
+                }
+                return self._save_options(maps)
+
+        next_id = len(maps) + 1
+        schema = vol.Schema(
+            {
+                vol.Required("floor_name", default=f"Planta {next_id}"): str,
+                vol.Required("map_id", default=next_id): vol.All(vol.Coerce(int), vol.Range(min=0, max=99999999)),
+                vol.Optional("map_file", default=""): vol.In(local_files),
+                vol.Optional("url", default=""): str,
+            }
+        )
+        return self.async_show_form(step_id="add_map", data_schema=schema, errors=errors)
+
+    async def async_step_add_room(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Add or rename a room on a floor using auto-discovered IDs or manual ID."""
+        errors: dict[str, str] = {}
+        maps = self._current_maps()
+        if not maps:
+            maps["Planta 1"] = {"map_id": 1, "map_file": "", "url": "", "rooms": {}}
+
+        discovered_ids, discovered_names = self._get_discovered_info()
+        floor_names = list(maps.keys())
+
+        if user_input is not None:
+            floor_name = user_input["floor_name"]
+            room_name = user_input["room_name"].strip()
+            room_id = int(user_input["room_id"])
+            if not room_name:
+                errors["room_name"] = "required"
+            else:
+                rooms = maps[floor_name].setdefault("rooms", {})
+                # Remove old name if same room_id was renamed
+                for old_name, old_id in list(rooms.items()):
+                    if int(old_id) == room_id and old_name != room_name:
+                        del rooms[old_name]
+                rooms[room_name] = room_id
+                return self._save_options(maps)
+
+        default_rid = discovered_ids[0] if discovered_ids else 1
+        default_rname = discovered_names.get(default_rid, "")
+        hint = ", ".join(
+            f"{rid} ({discovered_names[rid]})" if rid in discovered_names else str(rid)
+            for rid in discovered_ids
+        ) or "ninguno aún (pulsa una habitación en la app)"
 
         schema = vol.Schema(
             {
-                vol.Required(
-                    "maps_json",
-                    default=json.dumps(current_maps, indent=2, ensure_ascii=False),
-                ): str,
-                vol.Required(CONF_PROTOCOL_SUBVERSION, default=current_subver): vol.In([0, 1]),
+                vol.Required("floor_name", default=floor_names[0]): vol.In(floor_names),
+                vol.Required("room_id", default=default_rid): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+                vol.Required("room_name", default=default_rname): str,
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="add_room",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"discovered_hint": hint},
+        )
+
+    async def async_step_delete_item(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Delete a configured floor or room from a dropdown."""
+        maps = self._current_maps()
+        choices: dict[str, str] = {}
+        for floor_name, cfg in maps.items():
+            choices[f"floor::{floor_name}"] = f"Planta completa: {floor_name}"
+            for room_name, rid in cfg.get("rooms", {}).items():
+                choices[f"room::{floor_name}::{room_name}"] = f"{floor_name} → {room_name} (ID {rid})"
+
+        if not choices:
+            return self.async_abort(reason="no_items")
+
+        if user_input is not None:
+            target = user_input["target"]
+            if target.startswith("floor::"):
+                maps.pop(target.removeprefix("floor::"), None)
+            elif target.startswith("room::"):
+                _, floor_name, room_name = target.split("::", 2)
+                if floor_name in maps and isinstance(maps[floor_name].get("rooms"), dict):
+                    maps[floor_name]["rooms"].pop(room_name, None)
+            return self._save_options(maps)
+
+        schema = vol.Schema({vol.Required("target"): vol.In(choices)})
+        return self.async_show_form(step_id="delete_item", data_schema=schema)
+
+    async def async_step_advanced(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Advanced laser protocol settings."""
+        if user_input is not None:
+            return self._save_options(self._current_maps(), subver=int(user_input[CONF_PROTOCOL_SUBVERSION]))
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_PROTOCOL_SUBVERSION, default=self._current_subver()): vol.In([0, 1]),
+            }
+        )
+        return self.async_show_form(step_id="advanced", data_schema=schema)

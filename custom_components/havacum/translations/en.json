@@ -24,22 +24,83 @@
     "step": {
       "init": {
         "title": "Configure Floors, Maps & Rooms",
-        "description": "Define your floor maps and room IDs as JSON.",
+        "description": "Manage your floors, rooms, and local map files without editing JSON.",
+        "menu_options": {
+          "add_map": "Add or edit a floor / map",
+          "add_room": "Add or rename a room",
+          "delete_item": "Delete a floor or room",
+          "advanced": "Advanced protocol settings"
+        }
+      },
+      "add_map": {
+        "title": "Add or edit floor / map",
+        "description": "Place optional .bin, .png, or .jpg map files in /config/havacum_maps/ to select them below.",
         "data": {
-          "maps_json": "Maps & Rooms (JSON)",
-          "laser_protocol_version": "Laser Protocol Framing Version (0 or 1)"
+          "floor_name": "Floor / Map name",
+          "map_id": "Map ID",
+          "map_file": "Local map file (/config/havacum_maps/)",
+          "url": "Optional local URL override"
+        }
+      },
+      "add_room": {
+        "title": "Add or rename room",
+        "description": "Auto-detected room IDs from your robot: {discovered_hint}",
+        "data": {
+          "floor_name": "Floor / Map",
+          "room_id": "Room ID (0-255)",
+          "room_name": "Room name"
+        }
+      },
+      "delete_item": {
+        "title": "Delete floor or room",
+        "data": {
+          "target": "Item to remove"
+        }
+      },
+      "advanced": {
+        "title": "Advanced settings",
+        "data": {
+          "laser_protocol_version": "Laser protocol framing version (0 or 1)"
         }
       }
     },
     "error": {
-      "invalid_json": "Invalid JSON format. Must be a JSON object mapping floor names to settings."
+      "required": "This field cannot be empty."
+    },
+    "abort": {
+      "no_items": "No floors or rooms configured yet."
     }
   },
   "entity": {
+    "camera": {
+      "map_camera": { "name": "Map" }
+    },
     "select": {
-      "work_mode": { "name": "Cleaning mode" },
-      "water_level": { "name": "Water level" },
-      "carpet_mode": { "name": "Carpet mode" },
+      "work_mode": {
+        "name": "Cleaning mode",
+        "state": {
+          "both_work": "Sweep & Mop",
+          "only_sweep": "Sweep only",
+          "only_mop": "Mop only"
+        }
+      },
+      "water_level": {
+        "name": "Water level",
+        "state": {
+          "close": "Off",
+          "low": "Low",
+          "middle": "Medium",
+          "high": "High"
+        }
+      },
+      "carpet_mode": {
+        "name": "Carpet mode",
+        "state": {
+          "evade": "Avoid carpets",
+          "adaptive": "Adaptive",
+          "ignore": "Ignore"
+        }
+      },
       "active_map": { "name": "Active floor map" }
     },
     "switch": {

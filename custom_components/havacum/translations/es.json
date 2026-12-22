@@ -24,27 +24,88 @@
     "step": {
       "init": {
         "title": "Configurar Plantas, Mapas y Habitaciones",
-        "description": "Define tus plantas/mapas y los IDs de cada habitación en formato JSON.",
+        "description": "Gestiona tus plantas, habitaciones y archivos de mapa locales sin tocar JSON.",
+        "menu_options": {
+          "add_map": "Añadir o editar planta / mapa",
+          "add_room": "Añadir o renombrar habitación",
+          "delete_item": "Eliminar planta o habitación",
+          "advanced": "Ajustes avanzados del protocolo"
+        }
+      },
+      "add_map": {
+        "title": "Añadir o editar planta / mapa",
+        "description": "Puedes colocar tus archivos de mapa (.bin, .png o .jpg) en /config/havacum_maps/ para elegirlos aquí.",
         "data": {
-          "maps_json": "Mapas y Habitaciones (JSON)",
+          "floor_name": "Nombre de la planta (ej. Piso abajo)",
+          "map_id": "ID del mapa",
+          "map_file": "Archivo de mapa local (/config/havacum_maps/)",
+          "url": "URL local personalizada (opcional)"
+        }
+      },
+      "add_room": {
+        "title": "Añadir o renombrar habitación",
+        "description": "IDs detectados automáticamente en tu robot: {discovered_hint}",
+        "data": {
+          "floor_name": "Planta / Mapa",
+          "room_id": "ID de habitación (0-255)",
+          "room_name": "Nombre de la habitación"
+        }
+      },
+      "delete_item": {
+        "title": "Eliminar planta o habitación",
+        "data": {
+          "target": "Elemento a eliminar"
+        }
+      },
+      "advanced": {
+        "title": "Ajustes avanzados",
+        "data": {
           "laser_protocol_version": "Versión de trama láser (0 o 1)"
         }
       }
     },
     "error": {
-      "invalid_json": "Formato JSON no válido. Debe ser un objeto JSON con los nombres de planta."
+      "required": "Este campo no puede estar vacío."
+    },
+    "abort": {
+      "no_items": "Todavía no hay plantas ni habitaciones configuradas."
     }
   },
   "entity": {
+    "camera": {
+      "map_camera": { "name": "Mapa" }
+    },
     "select": {
-      "work_mode": { "name": "Modo (Barrer / Fregar)" },
-      "water_level": { "name": "Nivel de agua" },
-      "carpet_mode": { "name": "Modo alfombras" },
+      "work_mode": {
+        "name": "Modo (Barrer / Fregar)",
+        "state": {
+          "both_work": "Barrer y fregar",
+          "only_sweep": "Solo barrer",
+          "only_mop": "Solo fregar"
+        }
+      },
+      "water_level": {
+        "name": "Nivel de agua",
+        "state": {
+          "close": "Sin agua",
+          "low": "Bajo",
+          "middle": "Medio",
+          "high": "Alto"
+        }
+      },
+      "carpet_mode": {
+        "name": "Modo alfombras",
+        "state": {
+          "evade": "Evitar alfombras",
+          "adaptive": "Adaptativo",
+          "ignore": "Ignorar"
+        }
+      },
       "active_map": { "name": "Mapa / Planta activa" }
     },
     "switch": {
       "y_mop": { "name": "Fregado en Y" },
-      "auto_boost": { "name": "Potencia automática en alfombras" },
+      "auto_boost": { "name": "Turbo en alfombras" },
       "do_not_disturb": { "name": "No molestar" },
       "resume_cleaning": { "name": "Reanudar tras carga" },
       "child_lock": { "name": "Bloqueo infantil" }

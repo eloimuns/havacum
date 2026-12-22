@@ -42,6 +42,12 @@ from laser_protocol import (  # noqa: E402
     encode_virtual_areas_0x38,
     encode_virtual_walls_0x12,
 )
+from map_parser import (  # noqa: E402
+    lz4_decompress_block,
+    parse_tuya_map_bin,
+    render_placeholder_png,
+    render_tuya_map_png,
+)
 from tuya_client import (  # noqa: E402
     PREFIX_55AA,
     SUFFIX_55AA,
@@ -217,6 +223,48 @@ class TestLaserProtocol(unittest.TestCase):
             encode_room_clean_0x14([])
         with self.assertRaises(ValueError):
             encode_room_clean_0x14([1], clean_times=5)
+
+
+class TestMapParserAndPng(unittest.TestCase):
+    def test_lz4_decompress_literals_and_match(self) -> None:
+        # 4 literals "ABCD", match offset=4, len=4+4=8 -> "ABCDABCDABCD"
+        compressed = bytes([0x44]) + b"ABCD" + bytes([0x04, 0x00])
+        self.assertEqual(lz4_decompress_block(compressed), b"ABCDABCDABCD")
+
+    def test_parse_uncompressed_tuya_bin_and_render_png(self) -> None:
+        # Synthetic 4x4 v1 Tuya map with 1 named room ("Cocina")
+        w, h = 4, 4
+        pixels = bytes([(1 << 3) | 7] * (w * h))
+        room_rec = bytearray(47)
+        struct.pack_into(">HH", room_rec, 0, 1, 1)  # room_id=1, order=1
+        name = b"Cocina"
+        room_rec[26] = len(name)
+        room_rec[27 : 27 + len(name)] = name
+        room_rec[46] = 0  # 0 vertices
+        tail = bytes([1, 1]) + bytes(room_rec)
+        payload = pixels + tail
+        # 24-byte v1 header: ver(1), id(2), stable(1), w(2), h(2), ox(2), oy(2), res(2), cx(2), cy(2), len_before(4), len_after(2)
+        header = struct.pack(">BHBHHhhHhhIH", 1, 7, 1, w, h, 2, 2, 5, 1, 1, len(payload), 0)
+        self.assertEqual(len(header), 24)
+
+        parsed = parse_tuya_map_bin(header + payload)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.map_id, 7)
+        self.assertEqual(len(parsed.rooms), 1)
+        self.assertEqual(parsed.rooms[0].name, "Cocina")
+
+        png = render_tuya_map_png(
+            parsed,
+            restricted_zones=[{"mode": 0, "points": [[0, 0], [10, 0], [10, 10], [0, 10]]}],
+        )
+        self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_render_placeholder_png_with_zones(self) -> None:
+        png = render_placeholder_png(
+            restricted_zones=[{"mode": 0, "points": [[-1343, 424], [-1012, 69], [-1112, -25], [-1442, 331]]}]
+        )
+        self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
 
 
 if __name__ == "__main__":
