@@ -77,6 +77,7 @@ class HavacumVacuumEntity(HavacumEntity, StateVacuumEntity):
     """Main vacuum entity implementing official HA Vacuum + native Area Cleaning API."""
 
     _attr_name = None
+    _attr_translation_key = "vacuum"
     _attr_fan_speed_list = SUCTION_MODES
 
     def __init__(self, coordinator: HavacumCoordinator) -> None:

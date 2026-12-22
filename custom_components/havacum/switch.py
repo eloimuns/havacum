@@ -42,9 +42,31 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: HavacumCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
+    entities: list[SwitchEntity] = [
         HavacumDpSwitch(coordinator, key, dp_id, icon) for key, dp_id, icon in SWITCH_SPECS
-    )
+    ]
+    entities.append(HavacumTwiceModeSwitch(coordinator))
+    async_add_entities(entities)
+
+
+class HavacumTwiceModeSwitch(HavacumEntity, SwitchEntity):
+    """Toggle Modo Twice (x2 passes) used when starting room/area cleaning."""
+
+    _attr_translation_key = "twice_mode"
+    _attr_icon = "mdi:numeric-2-box-multiple-outline"
+
+    def __init__(self, coordinator: HavacumCoordinator) -> None:
+        super().__init__(coordinator, "twice_mode")
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.twice_mode
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_twice_mode(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_twice_mode(False)
 
 
 class HavacumDpSwitch(HavacumEntity, SwitchEntity):

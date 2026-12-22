@@ -73,6 +73,22 @@
     }
   },
   "entity": {
+    "vacuum": {
+      "vacuum": {
+        "state_attributes": {
+          "fan_speed": {
+            "name": "Aspiración",
+            "state": {
+              "close": "Apagado",
+              "gentle": "Suave",
+              "normal": "Normal",
+              "strong": "Fuerte",
+              "max": "Máximo"
+            }
+          }
+        }
+      }
+    },
     "camera": {
       "map_camera": { "name": "Mapa" }
     },
@@ -124,7 +140,8 @@
       "active_map": { "name": "Mapa / Planta activa" }
     },
     "switch": {
-      "y_mop": { "name": "Fregado en Y" },
+      "twice_mode": { "name": "Modo Twice (x2)" },
+      "y_mop": { "name": "Fregado intensivo (en Y)" },
       "auto_boost": { "name": "Turbo en alfombras" },
       "self_clean": { "name": "Lavar mopas" },
       "drying": { "name": "Secar mopas" },

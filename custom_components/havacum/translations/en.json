@@ -73,6 +73,22 @@
     }
   },
   "entity": {
+    "vacuum": {
+      "vacuum": {
+        "state_attributes": {
+          "fan_speed": {
+            "name": "Suction",
+            "state": {
+              "close": "Off",
+              "gentle": "Gentle",
+              "normal": "Normal",
+              "strong": "Strong",
+              "max": "Max"
+            }
+          }
+        }
+      }
+    },
     "camera": {
       "map_camera": { "name": "Map" }
     },
@@ -124,7 +140,8 @@
       "active_map": { "name": "Active floor map" }
     },
     "switch": {
-      "y_mop": { "name": "Y-pattern mop" },
+      "twice_mode": { "name": "Twice mode (x2)" },
+      "y_mop": { "name": "Intensive Y-pattern mop" },
       "auto_boost": { "name": "Carpet auto boost" },
       "self_clean": { "name": "Wash mops" },
       "drying": { "name": "Dry mops" },

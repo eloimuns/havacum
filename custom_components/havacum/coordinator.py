@@ -30,6 +30,7 @@ from .const import (
     DP_SUCTION,
     DP_SWITCH_CHARGE,
     DP_WORK_MODE,
+    DP_Y_MOP,
     STORAGE_KEY,
     STORAGE_VERSION,
     SUCTION_TO_INT,
@@ -94,6 +95,7 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._dps: dict[str, Any] = {}
         self.active_map_name: str | None = None
+        self.twice_mode: bool = False
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}.{entry.entry_id}")
         self.discovered_room_ids: list[int] = []
         self.discovered_room_names: dict[int, str] = {}
@@ -150,6 +152,8 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.active_virtual_walls = list(saved.get("active_virtual_walls", []))
             if isinstance(saved.get("active_map_name"), str):
                 self.active_map_name = saved["active_map_name"]
+            if "twice_mode" in saved:
+                self.twice_mode = bool(saved["twice_mode"])
 
         try:
             initial_dps = await self.client.query_dps()
@@ -224,8 +228,14 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "active_restricted_zones": self.active_restricted_zones,
                 "active_virtual_walls": self.active_virtual_walls,
                 "active_map_name": self.active_map_name,
+                "twice_mode": self.twice_mode,
             }
         )
+
+    async def async_set_twice_mode(self, enabled: bool) -> None:
+        self.twice_mode = bool(enabled)
+        await self._async_save_discovered()
+        self.async_set_updated_data(dict(self._dps))
 
     def _handle_dp_push(self, dps: dict[str, Any]) -> None:
         self._dps.update(dps)
@@ -312,41 +322,54 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self,
         rooms: list[str | int],
         *,
-        passes: int = 1,
+        passes: int | None = None,
         work_mode: str | None = None,
         suction: str | None = None,
         water_level: str | None = None,
         auto_boost: bool | None = None,
+        y_mop: bool | None = None,
         map_name: str | None = None,
     ) -> None:
-        """Start selective room cleaning via Conga 9590 DP 15 opcode 0x58."""
+        """Start selective room cleaning via Conga 9590 DP 15 opcode 0x58.
+
+        Uses the robot's current suction, water level, Modo Twice (x2), carpet auto-boost,
+        and Y-mop settings unless explicitly overridden.
+        """
         room_ids = self.resolve_room_ids(rooms, map_name=map_name)
 
+        eff_passes = (2 if self.twice_mode else 1) if passes is None else int(passes)
         eff_suction = suction or str(self._dps.get(DP_SUCTION, "normal"))
         eff_water = water_level or str(self._dps.get(DP_CISTERN, "close"))
-        eff_mode = work_mode or str(self._dps.get(DP_WORK_MODE, "both_work"))
         eff_boost = bool(self._dps.get(DP_AUTO_BOOST, False)) if auto_boost is None else bool(auto_boost)
+        eff_ymop = bool(self._dps.get(DP_Y_MOP, False)) if y_mop is None else bool(y_mop)
 
-        if eff_mode == "only_sweep":
+        if work_mode == "only_sweep":
             eff_water = "close"
-            mop_enable = False
-        elif eff_mode == "only_mop":
-            mop_enable = True
+            eff_ymop = False
+            if eff_suction == "close":
+                eff_suction = "normal"
+        elif work_mode == "only_mop":
+            eff_suction = "close"
             if eff_water == "close":
                 eff_water = "middle"
-        else:
-            mop_enable = eff_water != "close"
+        elif work_mode == "both_work":
+            if eff_suction == "close":
+                eff_suction = "normal"
+            if eff_water == "close":
+                eff_water = "middle"
 
         suction_int = SUCTION_TO_INT.get(eff_suction, 2)
         water_int = WATER_TO_INT.get(eff_water, 0)
+        if water_int == 0:
+            eff_ymop = False
 
         payload_b64 = encode_room_clean_0x58(
             room_ids,
-            clean_times=passes,
+            clean_times=eff_passes,
             suction=suction_int,
             water_level=water_int,
             auto_boost=eff_boost,
-            mop_enable=mop_enable,
+            mop_enable=eff_ymop,
             protocol_version=self.laser_protocol_version,
         )
         await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
