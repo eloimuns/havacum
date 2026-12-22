@@ -81,14 +81,11 @@ class HavacumConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: config_entries.ConfigEntry) -> HavacumOptionsFlow:
-        return HavacumOptionsFlow(config_entry)
+        return HavacumOptionsFlow()
 
 
 class HavacumOptionsFlow(config_entries.OptionsFlow):
     """Configure floors/maps, room names/IDs, and laser protocol version from HA UI."""
-
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        self._config_entry = config_entry
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         errors: dict[str, str] = {}
@@ -109,14 +106,14 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
             except Exception:
                 errors["maps_json"] = "invalid_json"
 
-        current_maps = self._config_entry.options.get(
+        current_maps = self.config_entry.options.get(
             CONF_MAPS,
             {
                 "Piso abajo": {"map_id": 1, "url": "", "rooms": {"Cocina": 1, "Comedor": 2}},
                 "Piso arriba": {"map_id": 2, "url": "", "rooms": {"Dormitorio": 1}},
             },
         )
-        current_subver = int(self._config_entry.options.get(CONF_PROTOCOL_SUBVERSION, 1))
+        current_subver = int(self.config_entry.options.get(CONF_PROTOCOL_SUBVERSION, 1))
 
         schema = vol.Schema(
             {

@@ -9,7 +9,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import AREA_SQUARE_METERS, PERCENTAGE, UnitOfTime
+from homeassistant.const import PERCENTAGE, UnitOfArea, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -42,7 +42,7 @@ SENSOR_SPECS = [
     DpSensorSpec("battery", DP_BATTERY, PERCENTAGE, SensorDeviceClass.BATTERY, SensorStateClass.MEASUREMENT),
     DpSensorSpec("status", DP_STATUS, icon="mdi:robot-vacuum"),
     DpSensorSpec("clean_time", DP_CLEAN_TIME, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, SensorStateClass.MEASUREMENT, "mdi:timer-outline"),
-    DpSensorSpec("clean_area", DP_CLEAN_AREA, AREA_SQUARE_METERS, None, SensorStateClass.MEASUREMENT, "mdi:texture-box"),
+    DpSensorSpec("clean_area", DP_CLEAN_AREA, UnitOfArea.SQUARE_METERS, None, SensorStateClass.MEASUREMENT, "mdi:texture-box"),
     DpSensorSpec("side_brush_life", DP_EDGE_BRUSH_LIFE, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, icon="mdi:broom"),
     DpSensorSpec("main_brush_life", DP_ROLL_BRUSH_LIFE, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, icon="mdi:brush"),
     DpSensorSpec("filter_life", DP_FILTER_LIFE, UnitOfTime.MINUTES, SensorDeviceClass.DURATION, icon="mdi:air-filter"),
