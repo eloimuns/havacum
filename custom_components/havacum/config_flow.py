@@ -28,6 +28,7 @@ from .const import (
 from .map_server import MAPS_DIR_NAME
 from .protocol import AsyncTuyaClient
 from .protocol.map_parser import ParsedTuyaMap, parse_tuya_map_bin
+from .protocol.slam_archive import is_slam_tar_gz
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -130,7 +131,9 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
         files = sorted(
             p.name
             for p in maps_dir.iterdir()
-            if p.is_file() and p.suffix.lower() in (".bin", ".png", ".jpg", ".jpeg")
+            if p.is_file()
+            and p.suffix.lower() in (".bin", ".png", ".jpg", ".jpeg")
+            and not is_slam_tar_gz(p)
         )
         return [""] + files
 

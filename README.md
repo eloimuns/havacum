@@ -8,13 +8,13 @@ Integración personalizada **100% local (sin nube)** para Home Assistant orienta
 
 ## Qué añade frente a `tuya-local`
 
-- **API oficial de Home Assistant (`vacuum` + `vacuum.clean_area`):** implementa `VacuumEntityFeature.CLEAN_AREA`, `Segment`, `async_get_segments()` y `async_clean_segments()`. Puedes mapear las habitaciones del robot (agrupadas por planta: *Piso abajo* / *Piso arriba*) directamente a tus **Áreas de Home Assistant** desde los ajustes de la entidad, igual que cualquier robot nativo.
-- **Botón individual por habitación (`button`):** genera un botón *"Limpiar <Habitación>"* por cada estancia configurada, que puedes asignar a cada Área de Home Assistant junto a tus sensores de temperatura.
-- **Comunicación 100% local por LAN (TCP 6668)** con *local push* en tiempo real y sin dependencias externas (solo `cryptography`, ya incluido en Home Assistant).
-- **Modos de limpieza completos:** Barrer, Fregar o Barrer y Fregar (`work_mode`), potencia de aspirado (`suction`), caudal de agua (`water_level`), fregado en Y, modo alfombras, volumen y pasadas.
-- **Servicio avanzado `havacum.clean_rooms`** para combinar habitaciones + modo + potencia + nivel de agua en una sola acción de automatización.
+- **API oficial de Home Assistant (`vacuum` + `vacuum.clean_area`):** implementa `VacuumEntityFeature.CLEAN_AREA`, `Segment`, `async_get_segments()` y `async_clean_segments()`, con protección de planta activa para evitar enviar habitaciones de otro piso por error.
+- **Comunicación 100% local por LAN (TCP 6668)** con *local push* en tiempo real y sin dependencias externas (solo `cryptography`, ya incluido en Home Assistant). Funciona con el robot **bloqueado a internet** y sin Smart Life.
+- **Modos de limpieza completos:** Barrer, Fregar o Barrer y Fregar (`work_mode`), desplegable nativo de potencia de aspirado (`suction`), caudal de agua (`water_level`), modo Twice (`x2`), fregado en Y, modo alfombras y volumen.
+- **Telemetría en vivo y registro de errores:** sensor **Limpiando ahora** (`current_room`), sensor **Error activo** (`fault_detail`) con los 30 códigos oficiales traducidos (ES/EN/CA) + historial persistente de los últimos 50 fallos y evento `havacum_fault`.
+- **Servicio avanzado `havacum.clean_rooms`** para combinar habitaciones + modo + potencia + nivel de agua en una sola acción de automatización (respeta el interruptor *Modo Twice x2* cuando no se especifica `passes`).
 - **Gestión multi-planta / multi-mapa 100% offline (`havacum.switch_map`)** y servidor HTTP local integrado (`/api/havacum/maps/<archivo>.bin`) para servir los archivos SLAM (`*_slam.bin`) al robot dentro de tu red local sin internet ni Smart Life.
-- **Tarjeta interactiva y Editor de Mapas integrado (`custom:havacum-map-card`):** se registra automáticamente al instalar la integración (sin plugins extra). Permite seleccionar varias habitaciones tocando el mapa o los chips (con los iconos de tus Áreas de HA), cambiar de planta y dibujar/borrar zonas **No-Go**, **No-Mop**, **paredes virtuales**, dividir/fusionar y renombrar habitaciones con **persistencia automática dentro del `*_slam.bin`** (`AreaSetting`).
+- **Tarjeta interactiva con Zoom/Pan y Editor de Mapas integrado (`custom:havacum-map-card`):** se registra automáticamente al instalar la integración (sin plugins extra). Permite hacer zoom/pan (botones, rueda o pellizco), seleccionar varias habitaciones tocando el mapa o los chips (con los iconos de tus Áreas de HA), ver resaltada en verde la habitación en limpieza activa, cambiar de planta y dibujar/borrar zonas **No-Go**, **No-Mop**, **paredes virtuales**, dividir/fusionar y renombrar habitaciones con **persistencia automática dentro del `*_slam.bin`** (`AreaSetting`).
 
 ## Instalación en Home Assistant (HACS o manual)
 
@@ -94,15 +94,20 @@ automation:
    ```bash
    python3 tools/capture_dps.py --duration 300
    ```
+4. Exporta una sola vez los mapas visuales (`.bin`) y los archivos SLAM del robot (`*_slam.bin`) desde Tuya Cloud para funcionar 100% offline después:
+   ```bash
+   python3 tools/export_maps_once.py
+   ```
 
 ## Estado del proyecto
 
 - [x] Cliente Tuya LAN v3.3/v3.4/v3.5 100% local con *push* + reconexión automática
 - [x] Mapeo de DPs confirmados del Conga 9590 Spin Revolution (`h381v50_1`)
-- [x] Integración Home Assistant + API oficial `vacuum.clean_area` (`Segment`) + botones por habitación + traducciones ES/EN
+- [x] Integración Home Assistant + API oficial `vacuum.clean_area` (`Segment`) + traducciones ES / EN / CA
 - [x] Protocolo `DP 15` verificado en vivo: limpieza selectiva por habitaciones (`0x58`/`0x59`), zonas restringidas (`0x38`/`0x39`), paredes virtuales (`0x12`/`0x13`), dividir/unir/renombrar/ordenar (`0x1C`/`0x1E`/`0x24`/`0x26`)
-- [x] Auto-descubrimiento en vivo de IDs de habitación, nombres (`0x25`) y zonas restringidas activas (`0x39`)
-- [ ] Validación de servidor local de mapas `.bin` (`0x2E`/`0x2F`) y renderizado visual del mapa en HA
+- [x] Servidor local de mapas SLAM (`0x2E`/`0x2F`) verificado 100% offline + persistencia en `AreaSetting` dentro de `*_slam.bin`
+- [x] Tarjeta Lovelace interactiva `custom:havacum-map-card` con zoom/pan, selección multi-habitación, resaltado en vivo y editor visual de zonas/paredes
+- [x] Registro persistente de los 30 códigos de error traducidos (`fault_detail` + evento `havacum_fault`) y sensor de habitación en limpieza (`current_room`)
 
 ## Licencia
 

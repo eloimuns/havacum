@@ -44,7 +44,7 @@ SERVICE_CLEAN_ROOMS_SCHEMA = vol.Schema(
     {
         vol.Optional("entry_id"): cv.string,
         vol.Required("rooms"): vol.All(cv.ensure_list, [vol.Any(cv.string, int)]),
-        vol.Optional("passes", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
+        vol.Optional("passes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
         vol.Optional("work_mode"): vol.In(WORK_MODES),
         vol.Optional("suction"): vol.In(SUCTION_MODES),
         vol.Optional("water_level"): vol.In(WATER_LEVELS),
@@ -181,7 +181,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         coordinator = _get_coordinator(hass, call.data.get("entry_id"))
         await coordinator.async_clean_rooms(
             rooms=call.data["rooms"],
-            passes=call.data["passes"],
+            passes=call.data.get("passes"),
             work_mode=call.data.get("work_mode"),
             suction=call.data.get("suction"),
             water_level=call.data.get("water_level"),

@@ -185,6 +185,8 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.last_fault_time = saved["last_fault_time"]
             if isinstance(saved.get("fault_history"), list):
                 self.fault_history = list(saved["fault_history"])[:50]
+            if isinstance(saved.get("active_cleaning_room_ids"), list):
+                self.active_cleaning_room_ids = [int(r) for r in saved["active_cleaning_room_ids"]]
             if isinstance(saved.get("active_map_name"), str):
                 self.active_map_name = saved["active_map_name"]
             if "twice_mode" in saved:
@@ -317,6 +319,7 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "last_fault_code": self.last_fault_code,
                 "last_fault_time": self.last_fault_time,
                 "fault_history": self.fault_history,
+                "active_cleaning_room_ids": self.active_cleaning_room_ids,
             }
         )
 
@@ -478,6 +481,7 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             protocol_version=self.laser_protocol_version,
         )
         self.active_cleaning_room_ids = list(room_ids)
+        await self._async_save_discovered()
         await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
 
     def get_current_cleaning_rooms(self) -> tuple[list[int], list[str]]:

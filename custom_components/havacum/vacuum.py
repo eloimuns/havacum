@@ -226,9 +226,10 @@ class HavacumVacuumEntity(HavacumEntity, StateVacuumEntity):
     ) -> None:
         """Allow vacuum.send_command compatibility for interactive map cards."""
         if command == "clean_rooms" and isinstance(params, dict):
+            raw_passes = params.get("passes")
             await self.coordinator.async_clean_rooms(
                 rooms=params.get("rooms", []),
-                passes=int(params.get("passes", 1)),
+                passes=int(raw_passes) if raw_passes is not None else None,
                 work_mode=params.get("work_mode"),
                 suction=params.get("suction"),
                 water_level=params.get("water_level"),

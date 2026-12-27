@@ -1,17 +1,18 @@
-# Targeta completa per a Home Assistant Dashboard (`v0.3.0+`, 100% local)
+# Targeta completa i simètrica per a Home Assistant Dashboard (`v0.3.5+`, 100% local)
 #
-# Inclou la nova targeta interactiva `custom:havacum-map-card` (carregada automàticament per
-# `havacum` sense instal·lar cap plugin extern!), que permet:
-#   - Seleccionar múltiples habitacions tocant el plànol o els botons amb les icones de les teves Àrees
-#   - Canviar de planta 100% offline (servint `*_slam.bin` des de HA)
-#   - Editar el mapa en local: dibuixar/esborrar zones No-Go, No-Mop, parets virtuals, dividir/fusionar i renombrar!
+# Inclou la targeta interactiva `custom:havacum-map-card` (carregada automàticament per `havacum`,
+# sense plugins externs): zoom/pan, selecció múltiple d'habitacions amb les icones de les teves Àrees,
+# ressaltat verd en directe de l'habitació en neteja i editor local de zones No-Go / No-Mop / parets virtuals.
 
 type: vertical-stack
 cards:
-  # 1. Control principal del robot (Play / Pausa / Stop / Base / Localitzar)
+  # 1. Control principal del robot (Estat + Potència + Play / Pausa / Stop / Base / Localitzar)
   - type: tile
     entity: vacuum.conga_9590
     name: Conga 9590
+    state_content:
+      - state
+      - fan_speed
     features:
       - type: vacuum-commands
         commands:
@@ -20,11 +21,11 @@ cards:
           - return_home
           - locate
 
-  # 2. Mapa interactiu + selecció múltiple + editor local de zones/parets (v0.3.0+)
+  # 2. Mapa interactiu amb zoom, selecció múltiple i editor local
   - type: custom:havacum-map-card
-    title: Conga 9590 — Mapa interactiu
+    title: Mapa interactiu
 
-  # 3. Selectors ràpids: Planta activa, Mode (escombrar/fregar), Nivell d'aigua i Patró
+  # 3. Opcions de neteja — 6 desplegables idèntics (3 files x 2)
   - type: grid
     columns: 2
     square: false
@@ -32,25 +33,41 @@ cards:
       - type: tile
         entity: select.rebedor_conga_9590_spin_revolution_ultra_power_mapa_planta_activa
         name: Planta activa
+        hide_state: true
         features:
           - type: select-options
       - type: tile
         entity: select.conga_9590_cleaning_mode
         name: Mode de neteja
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_potencia_d_aspiracio
+        name: Aspiració
+        hide_state: true
         features:
           - type: select-options
       - type: tile
         entity: select.conga_9590_water_level
         name: Nivell d'aigua
+        hide_state: true
         features:
           - type: select-options
       - type: tile
         entity: select.rebedor_conga_9590_spin_revolution_ultra_power_cleaning_pattern
         name: Patró
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_carpet_mode
+        name: Mode catifes
+        hide_state: true
         features:
           - type: select-options
 
-  # 4. Interruptors ràpids: Passada x2, Fregat en Y, Turbo catifes i Autobuidatge
+  # 4. Interruptors ràpids (2 files x 2)
   - type: grid
     columns: 2
     square: false
@@ -65,132 +82,35 @@ cards:
         entity: switch.conga_9590_carpet_auto_boost
         name: Turbo catifes
       - type: tile
-        entity: select.conga_9590_carpet_mode
-        name: Mode catifes
-        features:
-          - type: select-options
+        entity: switch.rebedor_conga_9590_spin_revolution_ultra_power_voice_prompts
+        name: Avisos de veu
 
-  # 5A. Habitacions NOMÉS de Planta baixa (es mostra només quan Planta activa == "Planta baixa")
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_mapa_planta_activa
-        state: Planta baixa
-    card:
-      type: grid
-      title: Habitacions — Planta baixa
-      columns: 3
-      square: false
-      cards:
-        - type: button
-          name: Cuina
-          icon: mdi:stove
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [5]
-              map_name: Planta baixa
-        - type: button
-          name: Menjador
-          icon: mdi:sofa
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [10]
-              map_name: Planta baixa
-        - type: button
-          name: Rebedor
-          icon: mdi:door-closed
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [6]
-              map_name: Planta baixa
-        - type: button
-          name: Passadís
-          icon: mdi:align-horizontal-distribute
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [4]
-              map_name: Planta baixa
-        - type: button
-          name: Lavabo gran
-          icon: mdi:shower-head
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [3]
-              map_name: Planta baixa
-        - type: button
-          name: Lavabo Petit
-          icon: mdi:human-male-female
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [9]
-              map_name: Planta baixa
-        - type: button
-          name: Habitació Jana
-          icon: mdi:teddy-bear
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [1]
-              map_name: Planta baixa
-        - type: button
-          name: Dormitori
-          icon: mdi:bed
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [2]
-              map_name: Planta baixa
-        - type: button
-          name: Habitació entrada
-          icon: mdi:bed
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [7]
-              map_name: Planta baixa
-
-  # 5B. Habitacions NOMÉS de l'Àtic (es mostra només quan Planta activa == "Atic")
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_mapa_planta_activa
-        state: Atic
-    card:
-      type: grid
-      title: Habitacions — Àtic
-      columns: 2
-      square: false
-      cards:
-        - type: button
-          name: Safreig
-          icon: mdi:washing-machine
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [1]
-              map_name: Atic
-        - type: button
-          name: Estudi
-          icon: mdi:chair-rolling
-          tap_action:
-            action: perform-action
-            perform_action: havacum.clean_rooms
-            data:
-              rooms: [2]
-              map_name: Atic
+  # 5. Estat i telemetria en directe (4 files x 2)
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.conga_9590_battery
+        name: Bateria
+      - type: tile
+        entity: sensor.conga_9590_status
+        name: Estat
+      - type: tile
+        entity: sensor.rebedor_conga_9590_spin_revolution_ultra_power_netejant_ara
+        name: Netejant ara
+      - type: tile
+        entity: sensor.rebedor_conga_9590_spin_revolution_ultra_power_error_actiu
+        name: Error actiu
+      - type: tile
+        entity: binary_sensor.conga_9590_mop_installed
+        name: Mopa
+      - type: tile
+        entity: sensor.conga_9590_restricted_zones
+        name: Zones restringides
+      - type: tile
+        entity: sensor.rebedor_conga_9590_spin_revolution_ultra_power_total_cleaned_area
+        name: Àrea total
+      - type: tile
+        entity: sensor.rebedor_conga_9590_spin_revolution_ultra_power_total_cleanings
+        name: Neteges totals

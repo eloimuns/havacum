@@ -21,6 +21,7 @@ import hashlib
 import hmac
 import json
 import os
+import struct
 import sys
 import time
 import urllib.error
@@ -33,7 +34,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "custom_components" / "havacum" / "protocol"))
 
+from laser_protocol import decode_command_trans  # noqa: E402
 from map_parser import parse_tuya_map_bin, render_tuya_map_png  # noqa: E402
+from slam_archive import read_slam_rooms  # noqa: E402
 from tools._env import load_dotenv  # noqa: E402
 
 ENDPOINTS = {
@@ -84,7 +87,11 @@ class TuyaOpenApiClient:
         body_obj: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if params:
-            query = urllib.parse.urlencode(sorted(params.items()))
+            # Tuya OpenAPI requires unescaped commas in query strings for HMAC-SHA256 signing
+            query = "&".join(
+                f"{k}={urllib.parse.quote(str(v), safe=',')}"
+                for k, v in sorted(params.items())
+            )
             full_path = f"{path}?{query}"
         else:
             full_path = path
@@ -213,7 +220,44 @@ def main() -> None:
                 raw = download_url(url)
                 save_and_parse(out_dir, f"floor_{floor_key}_{area_hint}", raw)
 
-    # 2. Also try realtime-map in case the model populates it
+    # 2. Export real robot SLAM archives (.tar.gz) from recent 0x2E (use_map) command logs
+    print("\nChecking Tuya Cloud command logs (type=5) for real robot SLAM archives (0x2E)...")
+    now_ms = int(time.time() * 1000)
+    logs_res = api.request(
+        "GET",
+        f"/v2.0/cloud/thing/{dev_id}/logs",
+        {"type": "5", "start_time": now_ms - 30 * 24 * 3600 * 1000, "end_time": now_ms, "size": 100},
+    )
+    seen_slam_ids: set[int] = set()
+    if logs_res.get("success"):
+        for entry in (logs_res.get("result") or {}).get("logs") or []:
+            if str(entry.get("code", "")) != "command_trans":
+                continue
+            frame = decode_command_trans(str(entry.get("value", "")))
+            if frame is None or frame.cmd != 0x2E or len(frame.data) < 8:
+                continue
+            map_id, url_len = struct.unpack(">II", frame.data[:8])
+            if map_id in seen_slam_ids:
+                continue
+            url = frame.data[8 : 8 + url_len].decode("utf-8", errors="replace")
+            if not url.startswith("http"):
+                continue
+            seen_slam_ids.add(map_id)
+            slam_path = out_dir / f"floor_{map_id}_slam.bin"
+            try:
+                raw = download_url(url)
+                slam_path.write_bytes(raw)
+                slam_rooms = read_slam_rooms(slam_path)
+                print(
+                    f"  Saved SLAM archive {slam_path.name} ({len(raw)} bytes) "
+                    f"map_id={map_id} rooms={slam_rooms}"
+                )
+            except Exception as err:
+                print(f"  Could not download SLAM archive for map_id={map_id} (URL may have expired): {err}")
+    if not seen_slam_ids:
+        print("  (No recent 0x2E map-switch commands found. Switch floors once in Smart Life and re-run to export SLAM archives.)")
+
+    # 3. Also try realtime-map in case the model populates it
     rt = api.request("GET", f"/v1.0/users/sweepers/file/{dev_id}/realtime-map")
     rt_list = rt.get("result") if rt.get("success") and isinstance(rt.get("result"), list) else []
     for entry in rt_list:

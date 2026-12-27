@@ -18,8 +18,7 @@ clean_rooms:
         object:
     passes:
       name: Passes
-      description: Number of cleaning passes (1-3).
-      default: 1
+      description: Optional number of cleaning passes (1-3). Omit to respect the Twice (x2) switch.
       selector:
         number:
           min: 1
@@ -77,11 +76,11 @@ switch_map:
         text:
     map_id:
       name: Map ID
-      description: Optional numeric map ID override.
+      description: Optional numeric map ID override (uint32, e.g. 1000000002).
       selector:
         number:
           min: 0
-          max: 99999999
+          max: 4294967295
           mode: box
     url:
       name: Local Map URL
