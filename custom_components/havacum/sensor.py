@@ -22,10 +22,13 @@ from .const import (
     DP_CLEAN_TIME,
     DP_CLEAN_TIME_TOTAL,
     DP_EDGE_BRUSH_LIFE,
+    DP_FAULT,
     DP_FILTER_LIFE,
     DP_MOP_LIFE,
     DP_ROLL_BRUSH_LIFE,
     DP_STATUS,
+    FAULT_LABELS,
+    decode_fault_bitmap,
 )
 from .coordinator import HavacumCoordinator
 from .entity import HavacumEntity
@@ -90,6 +93,7 @@ async def async_setup_entry(
         [
             HavacumDiscoveredRoomsSensor(coordinator),
             HavacumRestrictedZonesSensor(coordinator),
+            HavacumFaultDetailSensor(coordinator),
         ]
     )
     async_add_entities(entities)
@@ -135,6 +139,45 @@ class HavacumRestrictedZonesSensor(HavacumEntity, SensorEntity):
         return {
             "zones": self.coordinator.active_restricted_zones,
             "virtual_walls": self.coordinator.active_virtual_walls,
+        }
+
+
+class HavacumFaultDetailSensor(HavacumEntity, SensorEntity):
+    """Translated robot fault sensor recording every fault in HA History, Logbook, and persisted log."""
+
+    _attr_translation_key = "fault_detail"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["none", *FAULT_LABELS, "unknown"]
+
+    def __init__(self, coordinator: HavacumCoordinator) -> None:
+        super().__init__(coordinator, "fault_detail")
+
+    @property
+    def icon(self) -> str:
+        raw = self.dps.get(DP_FAULT)
+        return "mdi:alert-circle" if isinstance(raw, int) and raw > 0 else "mdi:check-circle-outline"
+
+    @property
+    def native_value(self) -> str:
+        raw = self.dps.get(DP_FAULT)
+        if not isinstance(raw, int) or raw <= 0:
+            return "none"
+        active = decode_fault_bitmap(raw)
+        if not active:
+            return "none"
+        return active[0] if active[0] in FAULT_LABELS else "unknown"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        raw = self.dps.get(DP_FAULT)
+        code = raw if isinstance(raw, int) else 0
+        return {
+            "fault_code": code,
+            "active_faults": decode_fault_bitmap(code),
+            "last_fault": self.coordinator.last_fault,
+            "last_fault_code": self.coordinator.last_fault_code,
+            "last_fault_time": self.coordinator.last_fault_time,
+            "fault_history": self.coordinator.fault_history,
         }
 
 

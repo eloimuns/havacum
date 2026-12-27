@@ -169,6 +169,18 @@ FAULT_LABELS: list[str] = [
     "kit_water_pump",
 ]
 
+
+def decode_fault_bitmap(raw: int) -> list[str]:
+    """Decode a Tuya DP 28 fault bitmap integer into human-readable fault keys."""
+    if not isinstance(raw, int) or raw <= 0:
+        return []
+    return [
+        FAULT_LABELS[bit] if bit < len(FAULT_LABELS) else f"bit_{bit}"
+        for bit in range(32)
+        if raw & (1 << bit)
+    ]
+
+
 # Storage / Local HTTP Map Server
 STORAGE_KEY = f"{DOMAIN}.maps"
 STORAGE_VERSION = 1

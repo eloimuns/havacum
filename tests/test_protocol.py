@@ -376,5 +376,18 @@ class TestSlamArchivePersistence(unittest.TestCase):
             self.assertEqual(grid_read, b"FAKE_GRID_DATA_12345")
 
 
+class TestFaultBitmapDecoding(unittest.TestCase):
+    def test_decode_fault_bitmap(self) -> None:
+        sys.path.insert(0, str(ROOT / "custom_components" / "havacum"))
+        from const import FAULT_LABELS, decode_fault_bitmap  # noqa: E402
+
+        self.assertEqual(len(FAULT_LABELS), 30)
+        self.assertEqual(decode_fault_bitmap(0), [])
+        self.assertEqual(decode_fault_bitmap(1 << 16), ["dustbox_full"])
+        self.assertEqual(decode_fault_bitmap(1 << 20), ["pick_up"])
+        self.assertEqual(decode_fault_bitmap((1 << 16) | (1 << 22)), ["dustbox_full", "water_box_empty"])
+        self.assertEqual(decode_fault_bitmap(1 << 31), ["bit_31"])
+
+
 if __name__ == "__main__":
     unittest.main()

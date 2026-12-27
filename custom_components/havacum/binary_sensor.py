@@ -8,7 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from typing import Any
 
-from .const import DOMAIN, DP_FAULT, DP_MOP_STATE, FAULT_LABELS
+from .const import DOMAIN, DP_FAULT, DP_MOP_STATE, decode_fault_bitmap
 from .coordinator import HavacumCoordinator
 from .entity import HavacumEntity
 
@@ -57,9 +57,9 @@ class HavacumFaultSensor(HavacumEntity, BinarySensorEntity):
         raw = self.dps.get(DP_FAULT)
         if not isinstance(raw, int):
             return {}
-        active = [
-            FAULT_LABELS[bit] if bit < len(FAULT_LABELS) else f"bit_{bit}"
-            for bit in range(32)
-            if raw & (1 << bit)
-        ]
-        return {"fault_code": raw, "active_faults": active}
+        return {
+            "fault_code": raw,
+            "active_faults": decode_fault_bitmap(raw),
+            "last_fault": self.coordinator.last_fault,
+            "last_fault_time": self.coordinator.last_fault_time,
+        }

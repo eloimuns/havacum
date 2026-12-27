@@ -16,6 +16,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_DEVICE_ID,
@@ -29,6 +30,7 @@ from .const import (
     DP_CARPET_PREFER,
     DP_CISTERN,
     DP_COMMAND_TRANS,
+    DP_FAULT,
     DP_MODE,
     DP_PAUSE,
     DP_POWER_GO,
@@ -42,6 +44,8 @@ from .const import (
     STORAGE_VERSION,
     SUCTION_TO_INT,
     WATER_TO_INT,
+    FAULT_LABELS,
+    decode_fault_bitmap,
 )
 from .map_server import MAPS_DIR_NAME
 from .protocol import (
@@ -113,6 +117,11 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.active_restricted_zones: list[dict[str, Any]] = []
         self.active_virtual_walls: list[dict[str, Any]] = []
         self.floor_virtual_walls: dict[str, list[dict[str, Any]]] = {}
+        self._last_seen_fault_bitmap: int = 0
+        self.last_fault: str = "none"
+        self.last_fault_code: int = 0
+        self.last_fault_time: str | None = None
+        self.fault_history: list[dict[str, Any]] = []
 
     @property
     def maps_config(self) -> dict[str, dict[str, Any]]:
@@ -166,6 +175,14 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.floor_virtual_walls = {
                     str(k): list(v) for k, v in raw_floor_walls.items() if isinstance(v, list)
                 }
+            if isinstance(saved.get("last_fault"), str):
+                self.last_fault = saved["last_fault"]
+            if isinstance(saved.get("last_fault_code"), int):
+                self.last_fault_code = saved["last_fault_code"]
+            if isinstance(saved.get("last_fault_time"), str):
+                self.last_fault_time = saved["last_fault_time"]
+            if isinstance(saved.get("fault_history"), list):
+                self.fault_history = list(saved["fault_history"])[:50]
             if isinstance(saved.get("active_map_name"), str):
                 self.active_map_name = saved["active_map_name"]
             if "twice_mode" in saved:
@@ -177,7 +194,11 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             initial_dps = await self.client.query_dps()
             self._dps.update(initial_dps)
-            self._inspect_dp15(initial_dps)
+            changed = self._inspect_dp15(initial_dps)
+            if self._inspect_fault(initial_dps):
+                changed = True
+            if changed:
+                await self._async_save_discovered()
             self.async_set_updated_data(dict(self._dps))
         except Exception as err:
             _LOGGER.warning("Initial local query failed for %s: %s", self.host, err)
@@ -239,6 +260,46 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         return changed
 
+    def _inspect_fault(self, dps: dict[str, Any]) -> bool:
+        """Record every non-zero DP 28 fault transition into persisted history and fire a HA event."""
+        if DP_FAULT not in dps:
+            return False
+        raw = dps.get(DP_FAULT)
+        if not isinstance(raw, int):
+            return False
+        if raw == 0:
+            self._last_seen_fault_bitmap = 0
+            return False
+        if raw == self._last_seen_fault_bitmap:
+            return False
+
+        self._last_seen_fault_bitmap = raw
+        active = decode_fault_bitmap(raw)
+        if not active:
+            return False
+
+        ts = dt_util.now().isoformat(timespec="seconds")
+        primary = active[0] if active[0] in FAULT_LABELS else "unknown"
+        self.last_fault = primary
+        self.last_fault_code = raw
+        self.last_fault_time = ts
+        entry = {"time": ts, "fault_code": raw, "faults": active}
+        self.fault_history = [entry, *self.fault_history][:50]
+
+        _LOGGER.warning("%s reported fault: %s (code=%s)", self.device_name, ", ".join(active), raw)
+        self.hass.bus.async_fire(
+            f"{DOMAIN}_fault",
+            {
+                "entry_id": self.config_entry.entry_id,
+                "device_name": self.device_name,
+                "fault_code": raw,
+                "faults": active,
+                "primary_fault": primary,
+                "time": ts,
+            },
+        )
+        return True
+
     async def _async_save_discovered(self) -> None:
         await self._store.async_save(
             {
@@ -249,6 +310,10 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "floor_virtual_walls": self.floor_virtual_walls,
                 "active_map_name": self.active_map_name,
                 "twice_mode": self.twice_mode,
+                "last_fault": self.last_fault,
+                "last_fault_code": self.last_fault_code,
+                "last_fault_time": self.last_fault_time,
+                "fault_history": self.fault_history,
             }
         )
 
@@ -259,7 +324,10 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _handle_dp_push(self, dps: dict[str, Any]) -> None:
         self._dps.update(dps)
-        if self._inspect_dp15(dps):
+        changed = self._inspect_dp15(dps)
+        if self._inspect_fault(dps):
+            changed = True
+        if changed:
             self.hass.async_create_task(self._async_save_discovered())
         self.async_set_updated_data(dict(self._dps))
 
@@ -269,6 +337,11 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             fresh = await self.client.query_dps()
             if fresh:
                 self._dps.update(fresh)
+                changed = self._inspect_dp15(fresh)
+                if self._inspect_fault(fresh):
+                    changed = True
+                if changed:
+                    await self._async_save_discovered()
             return dict(self._dps)
         except Exception as err:
             if self._dps:
