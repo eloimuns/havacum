@@ -27,8 +27,9 @@
         "description": "Manage your floors, rooms, and local map files without editing JSON.",
         "menu_options": {
           "add_map": "Add or edit a floor / map (auto-imports .bin rooms)",
-          "select_floor_rooms": "Edit / rename all rooms on a floor",
-          "add_room": "Link a single room ID to a Home Assistant Area",
+          "select_floor_areas": "Link floor rooms to Home Assistant Areas (all at once)",
+          "select_floor_rooms": "Rename all rooms on a floor",
+          "add_room": "Add or edit a single room",
           "delete_item": "Delete a floor or room",
           "advanced": "Advanced protocol settings"
         }
@@ -43,6 +44,18 @@
           "map_id": "Map ID (0 = auto from .bin)",
           "url": "Optional local URL override (auto if empty)"
         }
+      },
+      "select_floor_areas": {
+        "title": "Select floor to link Areas",
+        "description": "Choose a floor to link all its rooms to your existing Home Assistant Areas in one screen.",
+        "data": {
+          "floor_name": "Floor / Map"
+        }
+      },
+      "link_areas": {
+        "title": "Link Areas — {floor_name}",
+        "description": "Select the matching Home Assistant Area for each of the {room_count} rooms below. Areas with matching names are pre-selected automatically.",
+        "data": {}
       },
       "select_floor_rooms": {
         "title": "Select floor to edit rooms",
@@ -59,11 +72,11 @@
         }
       },
       "add_room": {
-        "title": "Link room ID to Area",
-        "description": "Auto-detected room IDs from your robot: {discovered_hint}. Select an existing Home Assistant Area (or enter a custom name).",
+        "title": "Add or edit a single room",
+        "description": "Pick a room from the dropdown (or type an ID) and link it to a Home Assistant Area or custom name. Detected: {discovered_hint}.",
         "data": {
           "floor_name": "Floor / Map",
-          "room_id": "Room ID (0-255)",
+          "room_id": "Robot room",
           "area_id": "Home Assistant Area",
           "room_name": "Custom name (optional if Area selected)"
         }
@@ -82,7 +95,8 @@
       }
     },
     "error": {
-      "required": "Select an Area or enter a room name."
+      "required": "Select an Area or enter a room name.",
+      "invalid_room_id": "Enter a valid room ID between 0 and 255."
     },
     "abort": {
       "no_items": "No floors or rooms configured yet."

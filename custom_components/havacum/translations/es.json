@@ -27,8 +27,9 @@
         "description": "Gestiona tus plantas, habitaciones y archivos de mapa locales sin tocar JSON.",
         "menu_options": {
           "add_map": "Añadir o editar planta / mapa (auto-importa habitaciones del .bin)",
-          "select_floor_rooms": "Definir / renombrar todas las habitaciones de una planta",
-          "add_room": "Vincular una habitación concreta con un Área de HA",
+          "select_floor_areas": "Vincular todas las habitaciones de una planta con Áreas de HA",
+          "select_floor_rooms": "Renombrar todas las habitaciones de una planta",
+          "add_room": "Añadir o editar una habitación concreta",
           "delete_item": "Eliminar planta o habitación",
           "advanced": "Ajustes avanzados del protocolo"
         }
@@ -43,6 +44,18 @@
           "map_id": "ID del mapa (0 = automático desde el .bin)",
           "url": "URL local personalizada (opcional, automático si se deja vacío)"
         }
+      },
+      "select_floor_areas": {
+        "title": "Elegir planta para vincular Áreas",
+        "description": "Selecciona una planta para vincular todas sus habitaciones con tus Áreas de Home Assistant en una sola pantalla.",
+        "data": {
+          "floor_name": "Planta / Mapa"
+        }
+      },
+      "link_areas": {
+        "title": "Vincular Áreas — {floor_name}",
+        "description": "Elige el Área de Home Assistant que corresponde a cada una de las {room_count} habitaciones. Las que coinciden por nombre ya vienen preseleccionadas.",
+        "data": {}
       },
       "select_floor_rooms": {
         "title": "Elegir planta",
@@ -59,11 +72,11 @@
         }
       },
       "add_room": {
-        "title": "Vincular ID de habitación con un Área",
-        "description": "IDs detectados automáticamente en tu robot: {discovered_hint}. Elige directamente un Área de Home Assistant (o escribe un nombre manual).",
+        "title": "Añadir o editar una habitación",
+        "description": "Elige una habitación del desplegable (o escribe un ID) y vincúlala a un Área de Home Assistant o nombre manual. Detectadas: {discovered_hint}.",
         "data": {
           "floor_name": "Planta / Mapa",
-          "room_id": "ID de habitación (0-255)",
+          "room_id": "Habitación del robot",
           "area_id": "Área de Home Assistant",
           "room_name": "Nombre manual (opcional si eliges Área)"
         }
@@ -82,7 +95,8 @@
       }
     },
     "error": {
-      "required": "Elige un Área o escribe un nombre de habitación."
+      "required": "Elige un Área o escribe un nombre de habitación.",
+      "invalid_room_id": "Introduce un ID de habitación válido entre 0 y 255."
     },
     "abort": {
       "no_items": "Todavía no hay plantas ni habitaciones configuradas."

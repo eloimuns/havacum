@@ -27,8 +27,9 @@
         "description": "Gestiona les teves plantes, habitacions i fitxers de mapa locals sense tocar JSON.",
         "menu_options": {
           "add_map": "Afegir o editar planta / mapa (auto-importa habitacions del .bin)",
-          "select_floor_rooms": "Definir / reanomenar totes les habitacions d'una planta",
-          "add_room": "Vincular una habitació concreta amb una Àrea de HA",
+          "select_floor_areas": "Vincular totes les habitacions d'una planta amb Àrees de HA",
+          "select_floor_rooms": "Reanomenar totes les habitacions d'una planta",
+          "add_room": "Afegir o editar una habitació concreta",
           "delete_item": "Eliminar planta o habitació",
           "advanced": "Ajustos avançats del protocol"
         }
@@ -43,6 +44,18 @@
           "map_id": "ID del mapa (0 = automàtic des del .bin)",
           "url": "URL local personalitzada (opcional, automàtic si es deixa buit)"
         }
+      },
+      "select_floor_areas": {
+        "title": "Triar planta per vincular Àrees",
+        "description": "Selecciona una planta per vincular totes les seves habitacions amb les teves Àrees de Home Assistant en una sola pantalla.",
+        "data": {
+          "floor_name": "Planta / Mapa"
+        }
+      },
+      "link_areas": {
+        "title": "Vincular Àrees — {floor_name}",
+        "description": "Tria l'Àrea de Home Assistant que correspon a cadascuna de les {room_count} habitacions. Les que tenen el mateix nom ja venen preseleccionades.",
+        "data": {}
       },
       "select_floor_rooms": {
         "title": "Triar planta",
@@ -59,11 +72,11 @@
         }
       },
       "add_room": {
-        "title": "Vincular ID d'habitació amb una Àrea",
-        "description": "IDs detectats automàticament al teu robot: {discovered_hint}. Tria directament una Àrea de Home Assistant (o escriu un nom manual).",
+        "title": "Afegir o editar una habitació",
+        "description": "Tria una habitació del desplegable (o escriu un ID) i vincula-la a una Àrea de Home Assistant o nom manual. Detectades: {discovered_hint}.",
         "data": {
           "floor_name": "Planta / Mapa",
-          "room_id": "ID d'habitació (0-255)",
+          "room_id": "Habitació del robot",
           "area_id": "Àrea de Home Assistant",
           "room_name": "Nom manual (opcional si tries una Àrea)"
         }
@@ -82,7 +95,8 @@
       }
     },
     "error": {
-      "required": "Tria una Àrea o escriu un nom d'habitació."
+      "required": "Tria una Àrea o escriu un nom d'habitació.",
+      "invalid_room_id": "Introdueix un ID d'habitació vàlid entre 0 i 255."
     },
     "abort": {
       "no_items": "Encara no hi ha plantes ni habitacions configurades."
