@@ -342,6 +342,117 @@ def render_tuya_map_png(
     return encode_rgb_png(w, h, rgb)
 
 
+def extract_map_metadata(
+    parsed: ParsedTuyaMap,
+    room_names_override: dict[int, str] | None = None,
+) -> dict[str, Any]:
+    """Return coordinate transform, charger pixel, room centroids/colors, and clean base PNG."""
+    w, h = parsed.width, parsed.height
+    rgb = bytearray(w * h * 3)
+
+    # Build valid room set first (Tuya sentinel IDs >= 27 such as 28 are unassigned/carpet/unknown pixels)
+    names_by_id: dict[int, str] = {r.room_id: r.name for r in parsed.rooms}
+    if room_names_override:
+        for rid, rname in room_names_override.items():
+            names_by_id[int(rid)] = str(rname)
+
+    # Accumulate pixel centroids per room_id and compact RLE room_id mask for pixel-exact clicks
+    sum_x: dict[int, int] = {}
+    sum_y: dict[int, int] = {}
+    cnt: dict[int, int] = {}
+    room_rle: list[int] = []
+    cur_rid = -1
+    cur_run = 0
+
+    for idx_px, b in enumerate(parsed.pixels):
+        px_type = b & 0x07
+        rid_px = 0
+        if px_type == 0:
+            col = COLOR_BG
+        elif px_type in (1, 2):
+            col = COLOR_WALL
+        else:
+            room_idx = b >> 3
+            if room_idx > 0:
+                col = ROOM_PALETTE[room_idx % len(ROOM_PALETTE)]
+                is_valid_room = (room_idx in names_by_id) if names_by_id else (room_idx < 27)
+                if is_valid_room:
+                    rid_px = room_idx
+                    x = idx_px % w
+                    y = idx_px // w
+                    sum_x[room_idx] = sum_x.get(room_idx, 0) + x
+                    sum_y[room_idx] = sum_y.get(room_idx, 0) + y
+                    cnt[room_idx] = cnt.get(room_idx, 0) + 1
+            else:
+                col = COLOR_FLOOR
+        if rid_px == cur_rid:
+            cur_run += 1
+        else:
+            if cur_run > 0:
+                room_rle.append(cur_rid)
+                room_rle.append(cur_run)
+            cur_rid = rid_px
+            cur_run = 1
+        pos = idx_px * 3
+        rgb[pos : pos + 3] = bytes(col)
+
+    if cur_run > 0:
+        room_rle.append(cur_rid)
+        room_rle.append(cur_run)
+
+    uses_tenths = (
+        parsed.version >= 2
+        or abs(parsed.origin_x) > w
+        or abs(parsed.origin_y) > h
+    )
+    if uses_tenths:
+        ox = parsed.origin_x / 10.0
+        oy = parsed.origin_y / 10.0
+        coord_div = 10.0
+    else:
+        ox = float(parsed.origin_x)
+        oy = float(parsed.origin_y)
+        coord_div = float(max(parsed.resolution, 1))
+
+    charge_px: list[float] | None = None
+    if parsed.charge_x != 0 or parsed.charge_y != 0:
+        cx = parsed.charge_x / 10.0 if uses_tenths else float(parsed.charge_x)
+        cy = parsed.charge_y / 10.0 if uses_tenths else float(parsed.charge_y)
+        if 0 <= cx < w and 0 <= cy < h:
+            charge_px = [round(cx, 1), round(cy, 1)]
+
+    all_room_ids = sorted(set(cnt.keys()) | set(names_by_id.keys()))
+    rooms_meta: list[dict[str, Any]] = []
+    for rid in all_room_ids:
+        c = cnt.get(rid, 0)
+        cx_r = round(sum_x[rid] / c, 1) if c else None
+        cy_r = round(sum_y[rid] / c, 1) if c else None
+        col = ROOM_PALETTE[rid % len(ROOM_PALETTE)]
+        rooms_meta.append(
+            {
+                "room_id": rid,
+                "name": names_by_id.get(rid, f"ID {rid}"),
+                "cx": cx_r,
+                "cy": cy_r,
+                "pixels": c,
+                "color": f"rgb({col[0]},{col[1]},{col[2]})",
+            }
+        )
+
+    return {
+        "width": w,
+        "height": h,
+        "ox": round(ox, 2),
+        "oy": round(oy, 2),
+        "coord_div": coord_div,
+        "uses_tenths": uses_tenths,
+        "charge_px": charge_px,
+        "rooms": rooms_meta,
+        "room_rle": room_rle,
+        "base_png": encode_rgb_png(w, h, rgb),
+    }
+
+
 def render_placeholder_png(
     restricted_zones: list[dict[str, Any]] | None = None,
     virtual_walls: list[dict[str, Any]] | None = None,

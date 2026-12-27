@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 
 import voluptuous as vol
+from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -139,6 +140,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
     _async_register_services(hass)
+    _async_register_websocket(hass)
     return True
 
 
@@ -261,3 +263,32 @@ def _async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_SEND_RAW_COMMAND, handle_send_raw, schema=SERVICE_SEND_RAW_SCHEMA
     )
+
+
+def _async_register_websocket(hass: HomeAssistant) -> None:
+    """Register authenticated Home Assistant WebSocket API for the interactive map card."""
+    ws_key = f"{DOMAIN}_ws_registered"
+    if hass.data.get(ws_key):
+        return
+
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): f"{DOMAIN}/map_data",
+            vol.Optional("entry_id"): cv.string,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_get_map_data(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict,
+    ) -> None:
+        try:
+            coordinator = _get_coordinator(hass, msg.get("entry_id"))
+            data = await coordinator.async_get_interactive_map_data()
+            connection.send_result(msg["id"], data)
+        except Exception as err:
+            connection.send_error(msg["id"], "map_data_error", str(err))
+
+    websocket_api.async_register_command(hass, ws_get_map_data)
+    hass.data[ws_key] = True

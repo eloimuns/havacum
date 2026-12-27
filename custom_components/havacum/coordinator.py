@@ -1,6 +1,8 @@
 """DataUpdateCoordinator for HA Vacuum (100% local Tuya push + fallback poll)."""
 from __future__ import annotations
 
+import asyncio
+import base64
 import logging
 from datetime import timedelta
 from pathlib import Path
@@ -10,6 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -64,7 +67,8 @@ from .protocol import (
     encode_virtual_areas_0x38,
     encode_virtual_walls_0x12,
 )
-from .protocol.map_parser import parse_tuya_map_bin
+from .protocol.map_parser import extract_map_metadata, parse_tuya_map_bin
+from .protocol.slam_archive import is_slam_tar_gz, update_slam_area_setting
 
 ZONE_MODE_BY_NAME = {
     "no_go": ZONE_MODE_NO_GO,
@@ -108,6 +112,7 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_room_clean: dict[str, Any] | None = None
         self.active_restricted_zones: list[dict[str, Any]] = []
         self.active_virtual_walls: list[dict[str, Any]] = []
+        self.floor_virtual_walls: dict[str, list[dict[str, Any]]] = {}
 
     @property
     def maps_config(self) -> dict[str, dict[str, Any]]:
@@ -156,6 +161,11 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.discovered_room_names = {int(k): str(v) for k, v in raw_names.items() if v}
             self.active_restricted_zones = list(saved.get("active_restricted_zones", []))
             self.active_virtual_walls = list(saved.get("active_virtual_walls", []))
+            raw_floor_walls = saved.get("floor_virtual_walls", {})
+            if isinstance(raw_floor_walls, dict):
+                self.floor_virtual_walls = {
+                    str(k): list(v) for k, v in raw_floor_walls.items() if isinstance(v, list)
+                }
             if isinstance(saved.get("active_map_name"), str):
                 self.active_map_name = saved["active_map_name"]
             if "twice_mode" in saved:
@@ -236,6 +246,7 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "discovered_room_names": {str(k): v for k, v in self.discovered_room_names.items()},
                 "active_restricted_zones": self.active_restricted_zones,
                 "active_virtual_walls": self.active_virtual_walls,
+                "floor_virtual_walls": self.floor_virtual_walls,
                 "active_map_name": self.active_map_name,
                 "twice_mode": self.twice_mode,
             }
@@ -470,9 +481,186 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.active_map_name = map_name
             await self._async_save_discovered()
             self.async_set_updated_data(dict(self._dps))
+            if full_url and self.floor_virtual_walls.get(map_name):
+                self.hass.async_create_task(self._async_reapply_floor_walls(map_name))
+
+    async def _async_reapply_floor_walls(self, map_name: str) -> None:
+        """Re-apply per-floor virtual walls shortly after a 0x2E SLAM map load."""
+        await asyncio.sleep(2.5)
+        if self.active_map_name != map_name:
+            return
+        walls = self.floor_virtual_walls.get(map_name)
+        if not walls:
+            return
+        try:
+            parsed = [
+                VirtualWall(int(w["x1"]), int(w["y1"]), int(w["x2"]), int(w["y2"]))
+                for w in walls
+            ]
+            payload_b64 = encode_virtual_walls_0x12(parsed, protocol_version=self.laser_protocol_version)
+            await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+        except Exception as err:
+            _LOGGER.warning("Could not re-apply saved virtual walls for %s: %s", map_name, err)
+
+    def _resolve_active_slam_file(self, map_name: str | None = None) -> Path | None:
+        """Return the local `*_slam.bin` (.tar.gz) archive path for the active floor, if configured."""
+        target_name = map_name or self.active_map_name
+        if not target_name or target_name not in self.maps_config:
+            return None
+        cfg = self.maps_config[target_name]
+        cfg_url = str(cfg.get("url", "")).strip()
+        if MAP_URL_PREFIX not in cfg_url:
+            return None
+        fname = cfg_url.split(f"{MAP_URL_PREFIX}/", 1)[-1].split("?", 1)[0].strip()
+        if not fname or Path(fname).name != fname:
+            return None
+        maps_dir = Path(self.hass.config.path(MAPS_DIR_NAME)).resolve()
+        candidate = (maps_dir / fname).resolve()
+        if not candidate.is_relative_to(maps_dir) or not candidate.is_file():
+            return None
+        return candidate if is_slam_tar_gz(candidate) else None
+
+    def _resolve_active_visual_map_file(self, map_name: str | None = None) -> Path | None:
+        """Return the local visual `.bin` map path for the active floor, if present."""
+        target_name = map_name or self.active_map_name or next(iter(self.maps_config.keys()), None)
+        maps_dir = Path(self.hass.config.path(MAPS_DIR_NAME)).resolve()
+        if not maps_dir.is_dir():
+            return None
+        if target_name and target_name in self.maps_config:
+            fname = str(self.maps_config[target_name].get("map_file", "")).strip()
+            if fname:
+                candidate = (maps_dir / Path(fname).name).resolve()
+                if candidate.is_relative_to(maps_dir) and candidate.is_file():
+                    return candidate
+        return None
+
+    async def _async_persist_slam_archive(
+        self,
+        *,
+        zones: list[dict[str, Any]] | None = None,
+        room_names: dict[int, str] | None = None,
+        room_order: list[int] | None = None,
+    ) -> bool:
+        """Persist map edits into the active floor's local `*_slam.bin` AreaSetting JSON."""
+        slam_path = await self.hass.async_add_executor_job(self._resolve_active_slam_file)
+        if slam_path is None:
+            return False
+        try:
+            updated = await self.hass.async_add_executor_job(
+                lambda: update_slam_area_setting(
+                    slam_path,
+                    zones=zones,
+                    room_names=room_names,
+                    room_order=room_order,
+                )
+            )
+            if updated:
+                _LOGGER.info("Persisted AreaSetting updates into local SLAM archive %s", slam_path.name)
+            return updated
+        except Exception as err:
+            _LOGGER.warning("Failed to persist AreaSetting into %s: %s", slam_path.name, err)
+            return False
+
+    async def async_get_interactive_map_data(self) -> dict[str, Any]:
+        """Return complete floorplan metadata, clean PNG, room RLE hitmask, zones, and walls for the UI card."""
+        active_map = self.active_map_name or next(iter(self.maps_config.keys()), None)
+        cfg = self.maps_config.get(active_map, {}) if active_map else {}
+        rooms_cfg: dict[str, int] = cfg.get("rooms", {}) if isinstance(cfg.get("rooms"), dict) else {}
+        room_areas: dict[str, str] = cfg.get("room_areas", {}) if isinstance(cfg.get("room_areas"), dict) else {}
+        names_by_id = {int(rid): str(rname) for rname, rid in rooms_cfg.items()}
+
+        area_reg = ar.async_get(self.hass)
+        area_icons: dict[int, tuple[str, str]] = {}
+        for rid_s, area_id in room_areas.items():
+            area = area_reg.async_get_area(str(area_id))
+            if area is not None:
+                area_icons[int(rid_s)] = (area.icon or "", str(area.id))
+                names_by_id[int(rid_s)] = area.name
+
+        def _load_sync() -> tuple[dict[str, Any] | None, str | None]:
+            slam_path = self._resolve_active_slam_file(active_map)
+            slam_name = slam_path.name if slam_path is not None else None
+            vis_path = self._resolve_active_visual_map_file(active_map)
+            if vis_path is None or vis_path.suffix.lower() != ".bin":
+                return None, slam_name
+            parsed = parse_tuya_map_bin(vis_path.read_bytes())
+            if parsed is None:
+                return None, slam_name
+            meta = extract_map_metadata(parsed, room_names_override=names_by_id)
+            return meta, slam_name
+
+        meta, slam_name = await self.hass.async_add_executor_job(_load_sync)
+        rooms_list: list[dict[str, Any]] = []
+        base_png_b64 = ""
+        width = height = 0
+        ox = oy = 0.0
+        coord_div = 10.0
+        uses_tenths = True
+        charge_px = None
+        room_rle: list[int] = []
+
+        if meta is not None:
+            width = int(meta["width"])
+            height = int(meta["height"])
+            ox = float(meta["ox"])
+            oy = float(meta["oy"])
+            coord_div = float(meta["coord_div"])
+            uses_tenths = bool(meta["uses_tenths"])
+            charge_px = meta["charge_px"]
+            room_rle = meta["room_rle"]
+            base_png_b64 = base64.b64encode(meta["base_png"]).decode("ascii")
+            for r in meta["rooms"]:
+                rid = int(r["room_id"])
+                icon, area_id = area_icons.get(rid, ("", ""))
+                rooms_list.append(
+                    {
+                        "room_id": rid,
+                        "name": r["name"],
+                        "icon": icon,
+                        "area_id": area_id,
+                        "cx": r["cx"],
+                        "cy": r["cy"],
+                        "color": r["color"],
+                    }
+                )
+        else:
+            for rid, rname in sorted(names_by_id.items()):
+                icon, area_id = area_icons.get(rid, ("", ""))
+                rooms_list.append(
+                    {
+                        "room_id": rid,
+                        "name": rname,
+                        "icon": icon,
+                        "area_id": area_id,
+                        "cx": None,
+                        "cy": None,
+                        "color": "#70a1ff",
+                    }
+                )
+
+        return {
+            "entry_id": self.config_entry.entry_id,
+            "device_name": self.device_name,
+            "active_map": active_map,
+            "maps": list(self.maps_config.keys()),
+            "has_slam_file": slam_name is not None,
+            "slam_filename": slam_name,
+            "width": width,
+            "height": height,
+            "ox": ox,
+            "oy": oy,
+            "coord_div": coord_div,
+            "uses_tenths": uses_tenths,
+            "charge_px": charge_px,
+            "base_png_b64": base_png_b64,
+            "rooms": rooms_list,
+            "room_rle": room_rle,
+            "zones": self.active_restricted_zones,
+            "walls": self.active_virtual_walls,
+        }
 
     async def async_set_restricted_zones(self, zones: list[dict[str, Any]]) -> None:
-        """Send restricted (no-go / no-mop) zones to the robot locally via DP 15 (0x38)."""
+        """Send restricted (no-go / no-mop) zones to the robot locally via DP 15 (0x38) and persist in SLAM archive."""
         parsed: list[RestrictedZone] = []
         for z in zones:
             mode_val = z.get("mode", "no_go")
@@ -494,15 +682,29 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
         payload_b64 = encode_virtual_areas_0x38(parsed, protocol_version=self.laser_protocol_version)
         await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+        serialized = [
+            {"name": z.name, "mode": z.mode, "points": [list(p) for p in z.points]}
+            for z in parsed
+        ]
+        self.active_restricted_zones = serialized
+        await self._async_save_discovered()
+        await self._async_persist_slam_archive(zones=serialized)
+        self.async_set_updated_data(dict(self._dps))
 
     async def async_set_virtual_walls(self, walls: list[dict[str, Any]]) -> None:
-        """Send virtual barrier lines to the robot locally via DP 15 (0x12)."""
+        """Send virtual barrier lines to the robot locally via DP 15 (0x12) and persist per floor."""
         parsed = [
             VirtualWall(int(w["x1"]), int(w["y1"]), int(w["x2"]), int(w["y2"]))
             for w in walls
         ]
         payload_b64 = encode_virtual_walls_0x12(parsed, protocol_version=self.laser_protocol_version)
         await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+        serialized = [{"x1": w.x1, "y1": w.y1, "x2": w.x2, "y2": w.y2} for w in parsed]
+        self.active_virtual_walls = serialized
+        if self.active_map_name:
+            self.floor_virtual_walls[self.active_map_name] = serialized
+        await self._async_save_discovered()
+        self.async_set_updated_data(dict(self._dps))
 
     async def async_split_room(self, room: str | int, x1: int, y1: int, x2: int, y2: int) -> None:
         """Split a room along a line (x1, y1)-(x2, y2) locally via DP 15 (0x1C)."""
@@ -533,12 +735,14 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.discovered_room_names.update(resolved)
         self.discovered_room_ids = sorted(set(self.discovered_room_ids) | set(resolved.keys()))
         await self._async_save_discovered()
+        await self._async_persist_slam_archive(room_names=resolved)
 
     async def async_set_room_order(self, rooms: list[str | int]) -> None:
-        """Set cleaning sequence order locally via DP 15 (0x26)."""
+        """Set cleaning sequence order locally via DP 15 (0x26) and persist in SLAM archive."""
         rids = self.resolve_room_ids(rooms)
         payload_b64 = encode_room_order_0x26(rids, protocol_version=self.laser_protocol_version)
         await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+        await self._async_persist_slam_archive(room_order=rids)
 
     async def async_send_raw_command(self, hex_payload: str) -> None:
         """Send an arbitrary hex frame directly to DP 15 (command_trans)."""

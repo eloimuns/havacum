@@ -1,11 +1,13 @@
-"""Local HTTP server view for serving saved robot map binaries without internet.
+"""Local HTTP server views for serving saved robot map binaries and the interactive Lovelace card.
 
-If the robot's multi-map switch command (0x2e) expects an HTTP URL to download a saved
-map binary, this view serves files from `<ha_config>/havacum_maps/<filename>` directly
-over the local network at `/api/havacum/maps/<filename>`.
+1. `/api/havacum/maps/<filename>` — serves `<ha_config>/havacum_maps/<filename>` to the robot
+   over local LAN HTTP (no auth required so the Conga 9590 can fetch `*_slam.bin` offline).
+2. `/havacum/havacum-map-card.js` — serves the built-in interactive map editor & multi-room
+   selector Lovelace custom card and auto-registers it with Home Assistant's frontend.
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from aiohttp import web
@@ -14,7 +16,11 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN, MAP_URL_PREFIX
 
+_LOGGER = logging.getLogger(__name__)
+
 MAPS_DIR_NAME = f"{DOMAIN}_maps"
+CARD_URL_PATH = f"/{DOMAIN}/havacum-map-card.js"
+CARD_VERSION = "0.3.0"
 
 
 class HavacumLocalMapView(HomeAssistantView):
@@ -40,12 +46,42 @@ class HavacumLocalMapView(HomeAssistantView):
         return web.FileResponse(target)
 
 
+class HavacumCardJSView(HomeAssistantView):
+    """Serve the built-in interactive Lovelace custom card JS."""
+
+    url = CARD_URL_PATH
+    name = f"{DOMAIN}:map_card_js"
+    requires_auth = False
+
+    def __init__(self, js_path: Path) -> None:
+        self._js_path = js_path
+
+    async def get(self, request: web.Request) -> web.StreamResponse:
+        if not self._js_path.is_file():
+            return web.Response(status=404, text="Card JS not found")
+        return web.FileResponse(
+            self._js_path,
+            headers={
+                "Content-Type": "application/javascript; charset=utf-8",
+                "Cache-Control": "no-cache",
+            },
+        )
+
+
 def async_register_map_view(hass: HomeAssistant) -> Path:
-    """Ensure map directory exists and register the local HTTP view once."""
+    """Ensure map directory exists and register the local HTTP view + interactive card JS once."""
     maps_dir = Path(hass.config.path(MAPS_DIR_NAME))
     maps_dir.mkdir(parents=True, exist_ok=True)
     key = f"{DOMAIN}_map_view_registered"
     if not hass.data.get(key):
         hass.http.register_view(HavacumLocalMapView(maps_dir))
+        js_path = Path(__file__).resolve().parent / "frontend" / "havacum-map-card.js"
+        hass.http.register_view(HavacumCardJSView(js_path))
+        try:
+            from homeassistant.components.frontend import add_extra_js_url
+
+            add_extra_js_url(hass, f"{CARD_URL_PATH}?v={CARD_VERSION}")
+        except Exception as err:  # pragma: no cover - optional in unit test stubs
+            _LOGGER.debug("Could not auto-register extra JS URL: %s", err)
         hass.data[key] = True
     return maps_dir

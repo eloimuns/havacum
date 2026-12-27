@@ -43,10 +43,17 @@ from laser_protocol import (  # noqa: E402
     encode_virtual_walls_0x12,
 )
 from map_parser import (  # noqa: E402
+    extract_map_metadata,
     lz4_decompress_block,
     parse_tuya_map_bin,
     render_placeholder_png,
     render_tuya_map_png,
+)
+from slam_archive import (  # noqa: E402
+    is_slam_tar_gz,
+    read_slam_area_setting,
+    read_slam_rooms,
+    update_slam_area_setting,
 )
 from tuya_client import (  # noqa: E402
     PREFIX_55AA,
@@ -280,6 +287,93 @@ class TestMapParserAndPng(unittest.TestCase):
             restricted_zones=[{"mode": 0, "points": [[-1343, 424], [-1012, 69], [-1112, -25], [-1442, 331]]}]
         )
         self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_extract_map_metadata_and_rle(self) -> None:
+        w, h = 6, 4
+        pixels = bytearray(w * h)
+        for y in range(h):
+            for x in range(w):
+                rid = 1 if x < 3 else 2
+                pixels[y * w + x] = (rid << 3) | 7
+        tail = bytes([1, 0])
+        payload = bytes(pixels) + tail
+        header = struct.pack(">BHBHHhhHhhIH", 2, 99, 1, w, h, 30, 20, 5, 30, 20, len(payload), 0)
+        parsed = parse_tuya_map_bin(header + payload)
+        assert parsed is not None
+        meta = extract_map_metadata(parsed, room_names_override={1: "Cuina", 2: "Menjador"})
+        self.assertEqual(meta["width"], w)
+        self.assertEqual(meta["height"], h)
+        self.assertEqual(meta["ox"], 3.0)
+        self.assertEqual(meta["oy"], 2.0)
+        self.assertEqual(meta["coord_div"], 10.0)
+        self.assertTrue(meta["base_png"].startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertEqual([r["name"] for r in meta["rooms"]], ["Cuina", "Menjador"])
+        # Verify RLE decodes to exact total pixel count
+        rle = meta["room_rle"]
+        self.assertEqual(sum(rle[1::2]), w * h)
+
+
+class TestSlamArchivePersistence(unittest.TestCase):
+    def test_update_slam_area_setting_roundtrip(self) -> None:
+        import gzip
+        import io
+        import json
+        import tarfile
+        import tempfile
+
+        area_init = {
+            "autoAreaValue": [
+                {"id": 1, "name": "Safreig", "cleanOrder": 0},
+                {"id": 2, "name": "Estudi", "cleanOrder": 0},
+            ],
+            "mapId": -1,
+            "value": [],
+        }
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tf:
+            area_b = json.dumps(area_init).encode("utf-8")
+            ti = tarfile.TarInfo("./AreaSetting")
+            ti.size = len(area_b)
+            tf.addfile(ti, io.BytesIO(area_b))
+            grid_b = b"FAKE_GRID_DATA_12345"
+            ti2 = tarfile.TarInfo("./Grid.map")
+            ti2.size = len(grid_b)
+            tf.addfile(ti2, io.BytesIO(grid_b))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            slam_path = Path(tmpdir) / "test_slam.bin"
+            slam_path.write_bytes(gzip.compress(buf.getvalue()))
+            self.assertTrue(is_slam_tar_gz(slam_path))
+            self.assertEqual(read_slam_rooms(slam_path), {1: "Safreig", 2: "Estudi"})
+
+            updated = update_slam_area_setting(
+                slam_path,
+                zones=[{"mode": 0, "points": [[-1343, 424], [-1012, 69], [-1112, -25], [-1442, 331]]}],
+                room_names={2: "Despatx"},
+                room_order=[2, 1],
+            )
+            self.assertTrue(updated)
+            # Backup must exist and contain original untouched bytes
+            bak = slam_path.with_suffix(".bin.bak")
+            self.assertTrue(bak.is_file())
+            self.assertEqual(read_slam_rooms(bak), {1: "Safreig", 2: "Estudi"})
+
+            # Updated archive must have exact x5 mm coordinates, renamed room, order, AND preserved Grid.map
+            area_after = read_slam_area_setting(slam_path)
+            assert area_after is not None
+            self.assertEqual(len(area_after["value"]), 1)
+            self.assertEqual(
+                area_after["value"][0]["vertexs"],
+                [[-6715, 2120], [-5060, 345], [-5560, -125], [-7210, 1655]],
+            )
+            self.assertEqual(area_after["value"][0]["forbidType"], "all")
+            self.assertEqual(read_slam_rooms(slam_path), {1: "Safreig", 2: "Despatx"})
+            orders = {e["id"]: e["cleanOrder"] for e in area_after["autoAreaValue"]}
+            self.assertEqual(orders, {2: 1, 1: 2})
+
+            with tarfile.open(fileobj=io.BytesIO(gzip.decompress(slam_path.read_bytes())), mode="r:*") as tf:
+                grid_read = tf.extractfile("./Grid.map").read()
+            self.assertEqual(grid_read, b"FAKE_GRID_DATA_12345")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,8 @@ Integración personalizada **100% local (sin nube)** para Home Assistant orienta
 - **Comunicación 100% local por LAN (TCP 6668)** con *local push* en tiempo real y sin dependencias externas (solo `cryptography`, ya incluido en Home Assistant).
 - **Modos de limpieza completos:** Barrer, Fregar o Barrer y Fregar (`work_mode`), potencia de aspirado (`suction`), caudal de agua (`water_level`), fregado en Y, modo alfombras, volumen y pasadas.
 - **Servicio avanzado `havacum.clean_rooms`** para combinar habitaciones + modo + potencia + nivel de agua en una sola acción de automatización.
-- **Gestión multi-planta / multi-mapa (`havacum.switch_map`)** y servidor HTTP local integrado (`/api/havacum/maps/<archivo>.bin`) para servir mapas guardados dentro de tu red local sin depender de internet.
+- **Gestión multi-planta / multi-mapa 100% offline (`havacum.switch_map`)** y servidor HTTP local integrado (`/api/havacum/maps/<archivo>.bin`) para servir los archivos SLAM (`*_slam.bin`) al robot dentro de tu red local sin internet ni Smart Life.
+- **Tarjeta interactiva y Editor de Mapas integrado (`custom:havacum-map-card`):** se registra automáticamente al instalar la integración (sin plugins extra). Permite seleccionar varias habitaciones tocando el mapa o los chips (con los iconos de tus Áreas de HA), cambiar de planta y dibujar/borrar zonas **No-Go**, **No-Mop**, **paredes virtuales**, dividir/fusionar y renombrar habitaciones con **persistencia automática dentro del `*_slam.bin`** (`AreaSetting`).
 
 ## Instalación en Home Assistant (HACS o manual)
 

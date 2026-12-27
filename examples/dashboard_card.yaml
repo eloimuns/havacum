@@ -1,11 +1,10 @@
-# Targeta completa per a Home Assistant Dashboard (100% nativa, sense plugins extra)
+# Targeta completa per a Home Assistant Dashboard (`v0.3.0+`, 100% local)
 #
-# Configurada amb els entity_id reals del teu Conga 9590 (`v0.2.9+`, amb `image.*` en lloc de `camera.*`
-# perquè el mapa NO surti a la secció "Seguretat" del panell principal!).
-#
-# NOTA: Després d'actualitzar a v0.2.9, comprova el nom exacte de la nova entitat `image.*`
-# (normalment `image.conga_9590_spin_revolution_ultra_power_mapa` o `image.conga_9590_map`)
-# a Ajustos → Dispositius → Conga 9590.
+# Inclou la nova targeta interactiva `custom:havacum-map-card` (carregada automàticament per
+# `havacum` sense instal·lar cap plugin extern!), que permet:
+#   - Seleccionar múltiples habitacions tocant el plànol o els botons amb les icones de les teves Àrees
+#   - Canviar de planta 100% offline (servint `*_slam.bin` des de HA)
+#   - Editar el mapa en local: dibuixar/esborrar zones No-Go, No-Mop, parets virtuals, dividir/fusionar i renombrar!
 
 type: vertical-stack
 cards:
@@ -21,11 +20,9 @@ cards:
           - return_home
           - locate
 
-  # 2. Mapa de la planta activa (ImageEntity: no apareix a Seguretat i mostra la zona restringida + base!)
-  - type: picture-entity
-    entity: image.rebedor_conga_9590_spin_revolution_ultra_power_mapa
-    show_name: false
-    show_state: false
+  # 2. Mapa interactiu + selecció múltiple + editor local de zones/parets (v0.3.0+)
+  - type: custom:havacum-map-card
+    title: Conga 9590 — Mapa interactiu
 
   # 3. Selectors ràpids: Planta activa, Mode (escombrar/fregar), Nivell d'aigua i Patró
   - type: grid
@@ -103,7 +100,7 @@ cards:
               map_name: Planta baixa
         - type: button
           name: Rebedor
-          icon: mdi:door-open
+          icon: mdi:door-closed
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
@@ -112,7 +109,7 @@ cards:
               map_name: Planta baixa
         - type: button
           name: Passadís
-          icon: mdi:hallway
+          icon: mdi:align-horizontal-distribute
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
@@ -121,7 +118,7 @@ cards:
               map_name: Planta baixa
         - type: button
           name: Lavabo gran
-          icon: mdi:shower
+          icon: mdi:shower-head
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
@@ -130,7 +127,7 @@ cards:
               map_name: Planta baixa
         - type: button
           name: Lavabo Petit
-          icon: mdi:toilet
+          icon: mdi:human-male-female
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
@@ -139,7 +136,7 @@ cards:
               map_name: Planta baixa
         - type: button
           name: Habitació Jana
-          icon: mdi:bed
+          icon: mdi:teddy-bear
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
@@ -148,7 +145,7 @@ cards:
               map_name: Planta baixa
         - type: button
           name: Dormitori
-          icon: mdi:bed-double
+          icon: mdi:bed
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
@@ -156,8 +153,8 @@ cards:
               rooms: [2]
               map_name: Planta baixa
         - type: button
-          name: Hab. entrada
-          icon: mdi:bed-single
+          name: Habitació entrada
+          icon: mdi:bed
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
@@ -178,8 +175,8 @@ cards:
       square: false
       cards:
         - type: button
-          name: Estudi
-          icon: mdi:desk
+          name: Safreig
+          icon: mdi:washing-machine
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
@@ -187,8 +184,8 @@ cards:
               rooms: [1]
               map_name: Atic
         - type: button
-          name: Safreig / Terrassa
-          icon: mdi:home-floor-2
+          name: Estudi
+          icon: mdi:chair-rolling
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
