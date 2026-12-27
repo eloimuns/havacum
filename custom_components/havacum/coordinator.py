@@ -35,6 +35,7 @@ from .const import (
     DP_PAUSE,
     DP_POWER_GO,
     DP_SEEK,
+    DP_STATUS,
     DP_SUCTION,
     DP_SWITCH_CHARGE,
     DP_WORK_MODE,
@@ -114,6 +115,7 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.discovered_room_ids: list[int] = []
         self.discovered_room_names: dict[int, str] = {}
         self.last_room_clean: dict[str, Any] | None = None
+        self.active_cleaning_room_ids: list[int] = []
         self.active_restricted_zones: list[dict[str, Any]] = []
         self.active_virtual_walls: list[dict[str, Any]] = []
         self.floor_virtual_walls: dict[str, list[dict[str, Any]]] = {}
@@ -223,6 +225,7 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.last_room_clean = parsed_59
             rids = parsed_59.get("room_ids", [])
             if isinstance(rids, list):
+                self.active_cleaning_room_ids = [int(r) for r in rids]
                 merged = sorted(set(self.discovered_room_ids) | {int(r) for r in rids})
                 if merged != self.discovered_room_ids:
                     self.discovered_room_ids = merged
@@ -474,7 +477,35 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             mop_enable=eff_ymop,
             protocol_version=self.laser_protocol_version,
         )
+        self.active_cleaning_room_ids = list(room_ids)
         await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+
+    def get_current_cleaning_rooms(self) -> tuple[list[int], list[str]]:
+        """Return (room_ids, room_names) currently being cleaned, or ([], []) when idle."""
+        status = str(self._dps.get(DP_STATUS, "")).lower()
+        if status not in ("select_room", "paused", "cleaning_to_continue"):
+            return [], []
+        if not self.active_cleaning_room_ids:
+            return [], []
+
+        active_map = self.active_map_name or next(iter(self.maps_config.keys()), None)
+        cfg = self.maps_config.get(active_map, {}) if active_map else {}
+        rooms_cfg = cfg.get("rooms", {}) if isinstance(cfg.get("rooms"), dict) else {}
+        room_areas = cfg.get("room_areas", {}) if isinstance(cfg.get("room_areas"), dict) else {}
+        names_by_id: dict[int, str] = {int(rid): str(rname) for rname, rid in rooms_cfg.items()}
+
+        area_reg = ar.async_get(self.hass)
+        for rid_s, area_id in room_areas.items():
+            area = area_reg.async_get_area(str(area_id))
+            if area is not None:
+                names_by_id[int(rid_s)] = area.name
+
+        rids = list(self.active_cleaning_room_ids)
+        names = [
+            names_by_id.get(rid) or self.discovered_room_names.get(rid) or f"ID {rid}"
+            for rid in rids
+        ]
+        return rids, names
 
     def _is_visual_app_map(self, map_file: str) -> bool:
         """Return True if a local .bin is a Tuya display app_map (NOT a robot_use_file SLAM archive).
@@ -711,6 +742,7 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     }
                 )
 
+        cleaning_rids, cleaning_names = self.get_current_cleaning_rooms()
         return {
             "entry_id": self.config_entry.entry_id,
             "device_name": self.device_name,
@@ -718,6 +750,9 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "maps": list(self.maps_config.keys()),
             "has_slam_file": slam_name is not None,
             "slam_filename": slam_name,
+            "robot_status": str(self._dps.get(DP_STATUS, "")),
+            "cleaning_room_ids": cleaning_rids,
+            "cleaning_room_names": cleaning_names,
             "width": width,
             "height": height,
             "ox": ox,

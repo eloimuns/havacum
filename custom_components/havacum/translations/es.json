@@ -294,7 +294,8 @@
           "kit_water_pump": "Fallo de la bomba de agua",
           "unknown": "Error desconocido"
         }
-      }
+      },
+      "current_room": { "name": "Limpiando ahora" }
     },
     "binary_sensor": {
       "mop_installed": { "name": "Mopa instalada" },

@@ -20,7 +20,7 @@ _LOGGER = logging.getLogger(__name__)
 
 MAPS_DIR_NAME = f"{DOMAIN}_maps"
 CARD_URL_PATH = f"/{DOMAIN}/havacum-map-card.js"
-CARD_VERSION = "0.3.0"
+CARD_VERSION = "0.3.2"
 
 
 class HavacumLocalMapView(HomeAssistantView):

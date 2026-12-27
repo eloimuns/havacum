@@ -1,5 +1,7 @@
 /* HA Vacuum Interactive Map & Local Map Editor Card (100% local, zero cloud deps).
  * Served automatically by the `havacum` Home Assistant integration at /havacum/havacum-map-card.js.
+ * Features: Zoom & Pan (buttons, mouse wheel, pinch-to-zoom), live cleaning room highlight,
+ * multi-room selection with HA Area icons, and local visual map editor with SLAM persistence.
  */
 
 const I18N = {
@@ -8,16 +10,19 @@ const I18N = {
     editMap: "Editar mapa",
     backToClean: "Mode neteja",
     slamSaved: "SLAM local",
+    cleaningNow: "Netejant",
     cleanSelected: "Netejar seleccionades",
     cleanOne: "Netejar habitació",
     clearSel: "Desmarcar",
-    tapRoomsHint: "Toca una o diverses habitacions al mapa o als botons per netejar-les juntes.",
+    tapRoomsHint: "Toca una o diverses habitacions al mapa o als botons. Fes zoom (+ / -) per seleccionar millor.",
+    toolPan: "Moure",
     toolNoGo: "No-Go",
     toolNoMop: "No-Mop",
     toolWall: "Paret",
     toolDelete: "Esborrar",
     toolSplit: "Dividir",
     toolMerge: "Fusionar",
+    hintPan: "Arrossega per desplaçar el mapa amb zoom (o fes pessic amb dos dits).",
     hintNoGo: "Arrossega sobre el mapa per dibuixar una zona prohibida (ni aspirar ni fregar).",
     hintNoMop: "Arrossega sobre el mapa per dibuixar una zona sense fregat (No-Mop).",
     hintWall: "Arrossega sobre el mapa per dibuixar una paret virtual.",
@@ -36,29 +41,30 @@ const I18N = {
     mergeSent: "Fusió enviada al robot!",
     renameSent: "Nom actualitzat!",
     switchingFloor: "Canviant planta...",
-    zonesCount: "Zones",
-    wallsCount: "Parets",
     noMap: "Cap mapa .bin trobat a /config/havacum_maps/.",
     loading: "Carregant mapa...",
     confirmSplit: "Vols dividir l'habitació «{room}» per aquesta línia?",
     confirmMerge: "Vols fusionar «{r1}» i «{r2}»?",
-    unsaved: "Canvis pendents de desar",
+    unsaved: "Canvis pendents",
   },
   es: {
     title: "Mapa interactivo",
     editMap: "Editar mapa",
     backToClean: "Modo limpieza",
     slamSaved: "SLAM local",
+    cleaningNow: "Limpiando",
     cleanSelected: "Limpiar seleccionadas",
     cleanOne: "Limpiar habitación",
     clearSel: "Limpiar selección",
-    tapRoomsHint: "Toca una o varias habitaciones en el mapa o en los botones para limpiarlas juntas.",
+    tapRoomsHint: "Toca una o varias habitaciones en el mapa o botones. Usa el zoom (+ / -) para mayor precisión.",
+    toolPan: "Mover",
     toolNoGo: "No-Go",
     toolNoMop: "No-Mop",
     toolWall: "Pared",
     toolDelete: "Borrar",
     toolSplit: "Dividir",
     toolMerge: "Fusionar",
+    hintPan: "Arrastra para moverte por el mapa con zoom (o pellizca con dos dedos).",
     hintNoGo: "Arrastra sobre el mapa para dibujar una zona restringida (No-Go).",
     hintNoMop: "Arrastra sobre el mapa para dibujar una zona sin fregado (No-Mop).",
     hintWall: "Arrastra sobre el mapa para dibujar una pared virtual.",
@@ -77,8 +83,6 @@ const I18N = {
     mergeSent: "¡Fusión enviada al robot!",
     renameSent: "¡Nombre actualizado!",
     switchingFloor: "Cambiando planta...",
-    zonesCount: "Zonas",
-    wallsCount: "Paredes",
     noMap: "No se encontró ningún mapa .bin en /config/havacum_maps/.",
     loading: "Cargando mapa...",
     confirmSplit: "¿Dividir la habitación «{room}» por esta línea?",
@@ -90,16 +94,19 @@ const I18N = {
     editMap: "Edit map",
     backToClean: "Clean mode",
     slamSaved: "Local SLAM",
+    cleaningNow: "Cleaning",
     cleanSelected: "Clean selected",
     cleanOne: "Clean room",
     clearSel: "Clear",
-    tapRoomsHint: "Tap one or more rooms on the map or chips below to clean them together.",
+    tapRoomsHint: "Tap rooms on the map or chips below. Use zoom (+ / -) for precision.",
+    toolPan: "Pan",
     toolNoGo: "No-Go",
     toolNoMop: "No-Mop",
     toolWall: "Wall",
     toolDelete: "Delete",
     toolSplit: "Split",
     toolMerge: "Merge",
+    hintPan: "Drag to pan around the zoomed map (or pinch with two fingers).",
     hintNoGo: "Drag on the map to draw a restricted No-Go zone.",
     hintNoMop: "Drag on the map to draw a No-Mop zone.",
     hintWall: "Drag on the map to draw a virtual barrier wall.",
@@ -118,8 +125,6 @@ const I18N = {
     mergeSent: "Merge command sent!",
     renameSent: "Room renamed!",
     switchingFloor: "Switching floor...",
-    zonesCount: "Zones",
-    wallsCount: "Walls",
     noMap: "No .bin map found in /config/havacum_maps/.",
     loading: "Loading map...",
     confirmSplit: "Split room «{room}» along this line?",
@@ -166,15 +171,25 @@ class HavacumMapCard extends HTMLElement {
 
     // UI state
     this._mode = "clean"; // "clean" | "edit"
-    this._tool = "no_go"; // "no_go" | "no_mop" | "wall" | "delete" | "split" | "merge"
-    this._selectedRooms = []; // ordered list of room_ids
+    this._tool = "no_go"; // "pan" | "no_go" | "no_mop" | "wall" | "delete" | "split" | "merge"
+    this._selectedRooms = [];
     this._draftZones = [];
     this._draftWalls = [];
     this._dirty = false;
-    this._dragStart = null; // {mx, my}
-    this._dragCurr = null;  // {mx, my}
+    this._dragStart = null;
+    this._dragCurr = null;
     this._renameRoomId = "";
     this._renameValue = "";
+
+    // Zoom & Pan state
+    this._zoom = 1.0;
+    this._panX = 0;
+    this._panY = 0;
+    this._activePointers = new Map();
+    this._pinchStartDist = 0;
+    this._pinchStartZoom = 1.0;
+    this._pinchMid = null;
+    this._panDrag = null; // {startX, startY, origPanX, origPanY, moved}
   }
 
   static getStubConfig() {
@@ -202,7 +217,8 @@ class HavacumMapCard extends HTMLElement {
     for (const [eid, st] of Object.entries(hass.states)) {
       if (
         (eid.startsWith("select.") && (eid.includes("mapa_planta") || eid.includes("active_map"))) ||
-        (eid.startsWith("sensor.") && eid.includes("restricted_zones"))
+        (eid.startsWith("sensor.") &&
+          (eid.includes("restricted_zones") || eid.includes("_status") || eid.includes("current_room") || eid.includes("netejant")))
       ) {
         sig += `${eid}:${st.state}:${JSON.stringify(st.attributes?.zones || [])}:${JSON.stringify(st.attributes?.virtual_walls || [])}|`;
       }
@@ -218,7 +234,6 @@ class HavacumMapCard extends HTMLElement {
       this._fetchMapData();
       return;
     }
-    // Auto-refresh when floor select or restricted_zones sensor changes (unless user has unsaved edits)
     if (!this._dirty) {
       const sig = this._computeStateSig(hass);
       if (sig && sig !== this._lastStateSig) {
@@ -249,6 +264,7 @@ class HavacumMapCard extends HTMLElement {
       this._data = data;
       if (prevFloor !== data.active_map) {
         this._selectedRooms = [];
+        this._resetZoom(false);
       }
       if (!this._dirty) {
         this._draftZones = JSON.parse(JSON.stringify(data.zones || []));
@@ -306,6 +322,62 @@ class HavacumMapCard extends HTMLElement {
     });
   }
 
+  // --- Zoom & Pan helpers ---
+  _clampPan() {
+    const wrap = this.shadowRoot.getElementById("canvas-wrap");
+    if (!wrap) return;
+    const w = wrap.clientWidth || 1;
+    const h = wrap.clientHeight || 1;
+    if (this._zoom <= 1.01) {
+      this._zoom = 1.0;
+      this._panX = 0;
+      this._panY = 0;
+      return;
+    }
+    const minX = w - w * this._zoom;
+    const minY = h - h * this._zoom;
+    this._panX = Math.max(minX, Math.min(0, this._panX));
+    this._panY = Math.max(minY, Math.min(0, this._panY));
+  }
+
+  _applyTransform() {
+    const canvas = this.shadowRoot.getElementById("map-canvas");
+    if (!canvas) return;
+    this._clampPan();
+    canvas.style.transform = `translate(${this._panX}px, ${this._panY}px) scale(${this._zoom})`;
+    const zLabel = this.shadowRoot.getElementById("zoom-label");
+    if (zLabel) {
+      zLabel.textContent = `${this._zoom.toFixed(1)}×`;
+      zLabel.style.display = this._zoom > 1.01 ? "inline-flex" : "none";
+    }
+    const resetBtn = this.shadowRoot.getElementById("btn-zoom-reset");
+    if (resetBtn) {
+      resetBtn.style.display = this._zoom > 1.01 ? "inline-flex" : "none";
+    }
+  }
+
+  _setZoom(newZoom, pivotClientX = null, pivotClientY = null) {
+    const wrap = this.shadowRoot.getElementById("canvas-wrap");
+    const clamped = Math.max(1.0, Math.min(4.5, newZoom));
+    if (wrap) {
+      const rect = wrap.getBoundingClientRect();
+      const px = pivotClientX !== null ? pivotClientX - rect.left : rect.width / 2;
+      const py = pivotClientY !== null ? pivotClientY - rect.top : rect.height / 2;
+      const ratio = clamped / this._zoom;
+      this._panX = px - (px - this._panX) * ratio;
+      this._panY = py - (py - this._panY) * ratio;
+    }
+    this._zoom = clamped;
+    this._applyTransform();
+  }
+
+  _resetZoom(apply = true) {
+    this._zoom = 1.0;
+    this._panX = 0;
+    this._panY = 0;
+    if (apply) this._applyTransform();
+  }
+
   // Coordinate conversions between raw map pixels (mx, my) and robot Tuya coordinates (x, y)
   _robotToMap(x, y) {
     const d = this._data;
@@ -326,6 +398,7 @@ class HavacumMapCard extends HTMLElement {
   _pointerToMap(ev) {
     const canvas = this.shadowRoot.getElementById("map-canvas");
     if (!canvas || !this._data || !this._data.width) return null;
+    // getBoundingClientRect() already accounts for CSS translate() and scale()!
     const rect = canvas.getBoundingClientRect();
     const mx = ((ev.clientX - rect.left) / rect.width) * this._data.width;
     const my = ((ev.clientY - rect.top) / rect.height) * this._data.height;
@@ -342,7 +415,6 @@ class HavacumMapCard extends HTMLElement {
     if (ix < 0 || iy < 0 || ix >= this._data.width || iy >= this._data.height) return 0;
     const direct = this._roomGrid[iy * this._data.width + ix];
     if (direct > 0) return direct;
-    // Small radius fallback for taps near room labels/walls
     for (let r = 1; r <= 4; r++) {
       for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx++) {
@@ -372,7 +444,6 @@ class HavacumMapCard extends HTMLElement {
   }
 
   _handleDeleteClick(mx, my) {
-    // 1. Check zones (polygon hit test)
     for (let i = this._draftZones.length - 1; i >= 0; i--) {
       const pts = (this._draftZones[i].points || []).map(([x, y]) => this._robotToMap(x, y));
       if (pts.length >= 3 && pointInPoly(mx, my, pts)) {
@@ -382,12 +453,12 @@ class HavacumMapCard extends HTMLElement {
         return;
       }
     }
-    // 2. Check virtual walls (distance to segment <= 8 map px)
+    const tol = Math.max(4, 10 / this._zoom);
     for (let i = this._draftWalls.length - 1; i >= 0; i--) {
       const w = this._draftWalls[i];
       const [x1, y1] = this._robotToMap(w.x1, w.y1);
       const [x2, y2] = this._robotToMap(w.x2, w.y2);
-      if (distToSegment(mx, my, x1, y1, x2, y2) <= 8) {
+      if (distToSegment(mx, my, x1, y1, x2, y2) <= tol) {
         this._draftWalls.splice(i, 1);
         this._dirty = true;
         this._updateUI();
@@ -396,8 +467,54 @@ class HavacumMapCard extends HTMLElement {
     }
   }
 
+  _onWheel(ev) {
+    if (!this._data || !this._data.width) return;
+    ev.preventDefault();
+    const factor = ev.deltaY < 0 ? 1.25 : 0.8;
+    this._setZoom(this._zoom * factor, ev.clientX, ev.clientY);
+  }
+
   _onPointerDown(ev) {
     if (!this._data || !this._data.width) return;
+    const canvas = this.shadowRoot.getElementById("map-canvas");
+    if (canvas && canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
+    }
+
+    this._activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+
+    // Two-finger pinch-to-zoom & pan on touchscreens
+    if (this._activePointers.size === 2) {
+      ev.preventDefault();
+      this._dragStart = null;
+      this._dragCurr = null;
+      this._panDrag = null;
+      const pts = Array.from(this._activePointers.values());
+      this._pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      this._pinchStartZoom = this._zoom;
+      this._pinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      return;
+    }
+
+    // Pan when zoomed in Clean mode, or with Pan tool in Edit mode, or middle/right mouse button
+    const wantsPan =
+      ev.button === 1 ||
+      ev.button === 2 ||
+      (this._mode === "edit" && this._tool === "pan") ||
+      (this._mode === "clean" && this._zoom > 1.01);
+
+    if (wantsPan) {
+      ev.preventDefault();
+      this._panDrag = {
+        startX: ev.clientX,
+        startY: ev.clientY,
+        origPanX: this._panX,
+        origPanY: this._panY,
+        moved: false,
+      };
+      return;
+    }
+
     const pt = this._pointerToMap(ev);
     if (!pt) return;
 
@@ -418,18 +535,45 @@ class HavacumMapCard extends HTMLElement {
       return;
     }
 
-    // Drag tools: no_go, no_mop, wall, split
+    // Draw tools: no_go, no_mop, wall, split
     ev.preventDefault();
-    const canvas = this.shadowRoot.getElementById("map-canvas");
-    if (canvas && canvas.setPointerCapture) {
-      try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
-    }
     this._dragStart = pt;
     this._dragCurr = pt;
     this._drawCanvas();
   }
 
   _onPointerMove(ev) {
+    if (this._activePointers.has(ev.pointerId)) {
+      this._activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    }
+
+    // Pinch zoom
+    if (this._activePointers.size === 2 && this._pinchStartDist > 0) {
+      ev.preventDefault();
+      const pts = Array.from(this._activePointers.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      if (this._pinchMid) {
+        this._panX += mid.x - this._pinchMid.x;
+        this._panY += mid.y - this._pinchMid.y;
+      }
+      this._pinchMid = mid;
+      this._setZoom(this._pinchStartZoom * (dist / this._pinchStartDist), mid.x, mid.y);
+      return;
+    }
+
+    // Pan drag
+    if (this._panDrag) {
+      ev.preventDefault();
+      const dx = ev.clientX - this._panDrag.startX;
+      const dy = ev.clientY - this._panDrag.startY;
+      if (Math.hypot(dx, dy) > 6) this._panDrag.moved = true;
+      this._panX = this._panDrag.origPanX + dx;
+      this._panY = this._panDrag.origPanY + dy;
+      this._applyTransform();
+      return;
+    }
+
     if (!this._dragStart) return;
     ev.preventDefault();
     const pt = this._pointerToMap(ev);
@@ -440,6 +584,26 @@ class HavacumMapCard extends HTMLElement {
   }
 
   async _onPointerUp(ev) {
+    this._activePointers.delete(ev.pointerId);
+    if (this._activePointers.size < 2) {
+      this._pinchStartDist = 0;
+      this._pinchMid = null;
+    }
+
+    if (this._panDrag) {
+      const wasTap = !this._panDrag.moved;
+      this._panDrag = null;
+      // In Clean mode while zoomed, a quick tap still toggles room selection!
+      if (wasTap && this._mode === "clean") {
+        const pt = this._pointerToMap(ev);
+        if (pt) {
+          const rid = this._roomAtPixel(pt.mx, pt.my);
+          if (rid) this._toggleRoomSelection(rid);
+        }
+      }
+      return;
+    }
+
     if (!this._dragStart || !this._dragCurr) return;
     ev.preventDefault();
     const start = this._dragStart;
@@ -448,7 +612,7 @@ class HavacumMapCard extends HTMLElement {
     this._dragCurr = null;
 
     const dist = Math.hypot(end.mx - start.mx, end.my - start.my);
-    if (dist < 4) {
+    if (dist < 3) {
       this._drawCanvas();
       return;
     }
@@ -458,14 +622,15 @@ class HavacumMapCard extends HTMLElement {
       const maxX = Math.max(start.mx, end.mx);
       const minY = Math.min(start.my, end.my);
       const maxY = Math.max(start.my, end.my);
-      const p1 = this._mapToRobot(minX, minY);
-      const p2 = this._mapToRobot(maxX, minY);
-      const p3 = this._mapToRobot(maxX, maxY);
-      const p4 = this._mapToRobot(minX, maxY);
       this._draftZones.push({
         name: "",
         mode: this._tool === "no_mop" ? 2 : 0,
-        points: [p1, p2, p3, p4],
+        points: [
+          this._mapToRobot(minX, minY),
+          this._mapToRobot(maxX, minY),
+          this._mapToRobot(maxX, maxY),
+          this._mapToRobot(minX, maxY),
+        ],
       });
       this._dirty = true;
       this._updateUI();
@@ -476,7 +641,6 @@ class HavacumMapCard extends HTMLElement {
       this._dirty = true;
       this._updateUI();
     } else if (this._tool === "split") {
-      // Detect which room the line crosses (sample midpoint & thirds)
       let rid = 0;
       for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) {
         rid = this._roomAtPixel(start.mx + (end.mx - start.mx) * f, start.my + (end.my - start.my) * f);
@@ -578,6 +742,7 @@ class HavacumMapCard extends HTMLElement {
     if (!this._data || floorName === this._data.active_map) return;
     this._dirty = false;
     this._selectedRooms = [];
+    this._resetZoom(false);
     this._showToast(this._t("switchingFloor"));
     await this._callService("switch_map", { map_name: floorName }, "");
     setTimeout(() => this._fetchMapData(), 1500);
@@ -587,7 +752,7 @@ class HavacumMapCard extends HTMLElement {
     const canvas = this.shadowRoot.getElementById("map-canvas");
     if (!canvas || !this._data || !this._data.width || !this._baseImg) return;
     const d = this._data;
-    const scale = 3; // Crisp 3x vector rendering resolution
+    const scale = 4; // Ultra-crisp 4x resolution so zoomed view stays sharp
     const cw = d.width * scale;
     const ch = d.height * scale;
     if (canvas.width !== cw || canvas.height !== ch) {
@@ -599,9 +764,12 @@ class HavacumMapCard extends HTMLElement {
     ctx.clearRect(0, 0, cw, ch);
     ctx.drawImage(this._baseImg, 0, 0, cw, ch);
 
-    // Highlight selected rooms pixel-perfectly using RLE mask
-    if (this._selectedRooms.length && this._roomGrid) {
+    const cleaningIds = Array.isArray(d.cleaning_room_ids) ? d.cleaning_room_ids : [];
+
+    // Highlight active cleaning rooms (green) and selected rooms (bright white glow) pixel-perfectly
+    if ((this._selectedRooms.length || cleaningIds.length) && this._roomGrid) {
       const selSet = new Set(this._selectedRooms);
+      const cleanSet = new Set(cleaningIds);
       const off = document.createElement("canvas");
       off.width = d.width;
       off.height = d.height;
@@ -609,12 +777,19 @@ class HavacumMapCard extends HTMLElement {
       const imgData = octx.createImageData(d.width, d.height);
       const buf = imgData.data;
       for (let i = 0; i < this._roomGrid.length; i++) {
-        if (selSet.has(this._roomGrid[i])) {
-          const p = i * 4;
+        const rid = this._roomGrid[i];
+        if (!rid) continue;
+        const p = i * 4;
+        if (selSet.has(rid)) {
           buf[p] = 255;
           buf[p + 1] = 255;
           buf[p + 2] = 255;
-          buf[p + 3] = 115;
+          buf[p + 3] = 120;
+        } else if (cleanSet.has(rid)) {
+          buf[p] = 46;
+          buf[p + 1] = 213;
+          buf[p + 2] = 115;
+          buf[p + 3] = 135;
         }
       }
       octx.putImageData(imgData, 0, 0);
@@ -640,9 +815,9 @@ class HavacumMapCard extends HTMLElement {
       ctx.closePath();
       ctx.fillStyle = fill;
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 4;
       ctx.strokeStyle = stroke;
-      ctx.setLineDash([8, 5]);
+      ctx.setLineDash([10, 6]);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -655,16 +830,16 @@ class HavacumMapCard extends HTMLElement {
       ctx.beginPath();
       ctx.moveTo(x1 * scale, y1 * scale);
       ctx.lineTo(x2 * scale, y2 * scale);
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 6;
       ctx.lineCap = "round";
       ctx.strokeStyle = "#ff4757";
       ctx.stroke();
       for (const [px, py] of [[x1, y1], [x2, y2]]) {
         ctx.beginPath();
-        ctx.arc(px * scale, py * scale, 5, 0, Math.PI * 2);
+        ctx.arc(px * scale, py * scale, 6, 0, Math.PI * 2);
         ctx.fillStyle = "#ffffff";
         ctx.fill();
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.strokeStyle = "#ff4757";
         ctx.stroke();
       }
@@ -682,16 +857,16 @@ class HavacumMapCard extends HTMLElement {
         const rh = Math.abs(e.my - s.my) * scale;
         ctx.fillStyle = isNoMop ? "rgba(250, 130, 49, 0.35)" : "rgba(235, 59, 90, 0.35)";
         ctx.fillRect(rx, ry, rw, rh);
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 4;
         ctx.strokeStyle = isNoMop ? "#fa8231" : "#eb3b5a";
         ctx.strokeRect(rx, ry, rw, rh);
       } else if (this._tool === "wall" || this._tool === "split") {
         ctx.beginPath();
         ctx.moveTo(s.mx * scale, s.my * scale);
         ctx.lineTo(e.mx * scale, e.my * scale);
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 5;
         ctx.strokeStyle = this._tool === "split" ? "#1dd1a1" : "#ff4757";
-        ctx.setLineDash(this._tool === "split" ? [10, 6] : []);
+        ctx.setLineDash(this._tool === "split" ? [12, 8] : []);
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -702,16 +877,16 @@ class HavacumMapCard extends HTMLElement {
       const cx = d.charge_px[0] * scale;
       const cy = d.charge_px[1] * scale;
       ctx.beginPath();
-      ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
       ctx.fillStyle = "#2ed573";
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
     }
 
-    // Draw room labels + selection order badges
-    const fontSize = Math.max(18, Math.round(cw / 52));
+    // Draw room labels + active cleaning / selection order badges
+    const fontSize = Math.max(22, Math.round(cw / 54));
     ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -720,10 +895,15 @@ class HavacumMapCard extends HTMLElement {
       const rx = r.cx * scale;
       const ry = r.cy * scale;
       const selIdx = this._selectedRooms.indexOf(r.room_id);
-      const label = selIdx >= 0 ? `${selIdx + 1}. ${r.name}` : r.name;
+      const isCleaning = cleaningIds.includes(r.room_id);
+      const label = selIdx >= 0
+        ? `${selIdx + 1}. ${r.name}`
+        : isCleaning
+          ? `🧹 ${r.name}`
+          : r.name;
       const metrics = ctx.measureText(label);
-      const padX = 10;
-      const padY = 5;
+      const padX = 12;
+      const padY = 6;
       const bw = metrics.width + padX * 2;
       const bh = fontSize + padY * 2;
       const bx = rx - bw / 2;
@@ -735,14 +915,20 @@ class HavacumMapCard extends HTMLElement {
       } else {
         ctx.rect(bx, by, bw, bh);
       }
-      ctx.fillStyle = selIdx >= 0 ? "rgba(3, 169, 244, 0.92)" : "rgba(18, 22, 30, 0.78)";
+      ctx.fillStyle = selIdx >= 0
+        ? "rgba(3, 169, 244, 0.94)"
+        : isCleaning
+          ? "rgba(46, 213, 115, 0.92)"
+          : "rgba(18, 22, 30, 0.78)";
       ctx.fill();
-      ctx.lineWidth = selIdx >= 0 ? 2.5 : 1.2;
-      ctx.strokeStyle = selIdx >= 0 ? "#ffffff" : "rgba(255,255,255,0.28)";
+      ctx.lineWidth = selIdx >= 0 || isCleaning ? 3 : 1.5;
+      ctx.strokeStyle = selIdx >= 0 || isCleaning ? "#ffffff" : "rgba(255,255,255,0.28)";
       ctx.stroke();
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = isCleaning && selIdx < 0 ? "#091b10" : "#ffffff";
       ctx.fillText(label, rx, ry + 1);
     }
+
+    this._applyTransform();
   }
 
   _renderShell() {
@@ -765,7 +951,8 @@ class HavacumMapCard extends HTMLElement {
         .title-row {
           display: flex;
           align-items: center;
-          gap: 8px;
+          gap: 7px;
+          flex-wrap: wrap;
           font-weight: 600;
           font-size: 16px;
         }
@@ -777,6 +964,11 @@ class HavacumMapCard extends HTMLElement {
           color: #2ed573;
           border: 1px solid rgba(46, 213, 115, 0.35);
           font-weight: 600;
+        }
+        .badge.cleaning {
+          background: rgba(46, 213, 115, 0.28);
+          color: #7bed9f;
+          border-color: rgba(46, 213, 115, 0.7);
         }
         .badge.warn {
           background: rgba(250, 130, 49, 0.18);
@@ -837,15 +1029,52 @@ class HavacumMapCard extends HTMLElement {
           display: block;
           width: 100%;
           height: auto;
+          transform-origin: 0 0;
+          will-change: transform;
           user-select: none;
           -webkit-user-select: none;
-        }
-        canvas.editing {
           touch-action: none;
-          cursor: crosshair;
         }
-        canvas.cleaning {
+        canvas.editing { cursor: crosshair; }
+        canvas.panning { cursor: grab; }
+        canvas.cleaning { cursor: pointer; }
+        .zoom-controls {
+          position: absolute;
+          top: 8px;
+          right: 8px;
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          z-index: 5;
+        }
+        .zbtn {
+          appearance: none;
+          border: 1px solid rgba(255,255,255,0.22);
+          background: rgba(18, 22, 30, 0.82);
+          color: #ffffff;
+          border-radius: 8px;
+          min-width: 30px;
+          height: 30px;
+          padding: 0 7px;
+          font-size: 14px;
+          font-weight: 700;
           cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          backdrop-filter: blur(4px);
+        }
+        .zbtn:hover { background: rgba(35, 42, 56, 0.95); }
+        .zlabel {
+          font-size: 11px;
+          font-weight: 700;
+          color: #fff;
+          background: rgba(3, 169, 244, 0.85);
+          border-radius: 8px;
+          padding: 0 7px;
+          height: 28px;
+          display: none;
+          align-items: center;
         }
         .toolbar {
           display: flex;
@@ -888,6 +1117,10 @@ class HavacumMapCard extends HTMLElement {
           height: 8px;
           border-radius: 50%;
           flex-shrink: 0;
+        }
+        .chip.cleaning {
+          border-color: #2ed573;
+          background: rgba(46, 213, 115, 0.18);
         }
         .chip.selected {
           background: var(--primary-color, #03a9f4);
@@ -970,6 +1203,8 @@ class HavacumMapCard extends HTMLElement {
     const title = this._config.title || d.active_map || this._t("title");
     const floors = d.maps || [];
     const rooms = d.rooms || [];
+    const cleaningIds = Array.isArray(d.cleaning_room_ids) ? d.cleaning_room_ids : [];
+    const cleaningNames = Array.isArray(d.cleaning_room_names) ? d.cleaning_room_names : [];
     const isEdit = this._mode === "edit";
 
     const floorBtns = floors.length > 1
@@ -982,15 +1217,32 @@ class HavacumMapCard extends HTMLElement {
       : "";
 
     const slamBadge = d.has_slam_file ? `<span class="badge">💾 ${this._t("slamSaved")}</span>` : "";
+    const cleaningBadge = cleaningNames.length
+      ? `<span class="badge cleaning">🧹 ${this._t("cleaningNow")}: ${cleaningNames.join(", ")}</span>`
+      : "";
     const dirtyBadge = this._dirty ? `<span class="badge warn">● ${this._t("unsaved")}</span>` : "";
+
+    const canvasCls = isEdit
+      ? this._tool === "pan"
+        ? "panning"
+        : "editing"
+      : this._zoom > 1.01
+        ? "panning"
+        : "cleaning";
 
     let bodyHtml = "";
     if (!d.base_png_b64) {
       bodyHtml = `<div class="empty">${this._t("noMap")}</div>`;
     } else {
       bodyHtml = `
-        <div class="canvas-wrap">
-          <canvas id="map-canvas" class="${isEdit ? "editing" : "cleaning"}"></canvas>
+        <div class="canvas-wrap" id="canvas-wrap">
+          <div class="zoom-controls">
+            <span class="zlabel" id="zoom-label">${this._zoom.toFixed(1)}×</span>
+            <button class="zbtn" id="btn-zoom-in" title="Zoom +">＋</button>
+            <button class="zbtn" id="btn-zoom-out" title="Zoom -">－</button>
+            <button class="zbtn" id="btn-zoom-reset" title="Reset" style="display:none">⟲</button>
+          </div>
+          <canvas id="map-canvas" class="${canvasCls}"></canvas>
         </div>
       `;
     }
@@ -1000,11 +1252,12 @@ class HavacumMapCard extends HTMLElement {
       const chipsHtml = rooms
         .map((r) => {
           const idx = this._selectedRooms.indexOf(r.room_id);
-          const selClass = idx >= 0 ? "selected" : "";
+          const isClean = cleaningIds.includes(r.room_id);
+          const selClass = idx >= 0 ? "selected" : isClean ? "cleaning" : "";
           const iconHtml = r.icon
             ? `<ha-icon icon="${r.icon}"></ha-icon>`
             : `<span class="dot" style="background:${r.color}"></span>`;
-          const ordHtml = idx >= 0 ? `<span class="ord">${idx + 1}</span>` : "";
+          const ordHtml = idx >= 0 ? `<span class="ord">${idx + 1}</span>` : isClean ? "🧹" : "";
           return `<button class="chip ${selClass}" data-room="${r.room_id}">${ordHtml}${iconHtml}<span>${r.name}</span></button>`;
         })
         .join("");
@@ -1021,6 +1274,7 @@ class HavacumMapCard extends HTMLElement {
       `;
     } else {
       const tools = [
+        ["pan", `✋ ${this._t("toolPan")}`],
         ["no_go", `🚫 ${this._t("toolNoGo")}`],
         ["no_mop", `💧 ${this._t("toolNoMop")}`],
         ["wall", `🧱 ${this._t("toolWall")}`],
@@ -1036,6 +1290,7 @@ class HavacumMapCard extends HTMLElement {
         .join("");
 
       const hintKey = {
+        pan: "hintPan",
         no_go: "hintNoGo",
         no_mop: "hintNoMop",
         wall: "hintWall",
@@ -1105,6 +1360,7 @@ class HavacumMapCard extends HTMLElement {
       <div class="header">
         <div class="title-row">
           <span>${title}</span>
+          ${cleaningBadge}
           ${slamBadge}
           ${dirtyBadge}
         </div>
@@ -1132,7 +1388,17 @@ class HavacumMapCard extends HTMLElement {
       canvas.onpointerdown = (ev) => this._onPointerDown(ev);
       canvas.onpointermove = (ev) => this._onPointerMove(ev);
       canvas.onpointerup = (ev) => this._onPointerUp(ev);
+      canvas.onpointercancel = (ev) => this._onPointerUp(ev);
+      canvas.onwheel = (ev) => this._onWheel(ev);
+      canvas.oncontextmenu = (ev) => ev.preventDefault();
     }
+
+    const zIn = sr.getElementById("btn-zoom-in");
+    if (zIn) zIn.onclick = () => this._setZoom(this._zoom * 1.4);
+    const zOut = sr.getElementById("btn-zoom-out");
+    if (zOut) zOut.onclick = () => this._setZoom(this._zoom / 1.4);
+    const zReset = sr.getElementById("btn-zoom-reset");
+    if (zReset) zReset.onclick = () => this._resetZoom(true);
 
     const modeBtn = sr.getElementById("btn-toggle-mode");
     if (modeBtn) {
@@ -1236,7 +1502,7 @@ if (!window.customCards.some((c) => c.type === "havacum-map-card")) {
   window.customCards.push({
     type: "havacum-map-card",
     name: "HA Vacuum — Interactive Map & Editor",
-    description: "100% local multi-room selector and visual map editor (No-Go, No-Mop, Virtual Walls, Split/Merge).",
+    description: "100% local zoomable multi-room selector and visual map editor (No-Go, No-Mop, Virtual Walls, Split/Merge).",
     preview: false,
   });
 }

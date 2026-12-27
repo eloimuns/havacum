@@ -294,7 +294,8 @@
           "kit_water_pump": "Avaria de la bomba d'aigua",
           "unknown": "Error desconegut"
         }
-      }
+      },
+      "current_room": { "name": "Netejant ara" }
     },
     "binary_sensor": {
       "mop_installed": { "name": "Mopa instal·lada" },

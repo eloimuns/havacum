@@ -294,7 +294,8 @@
           "kit_water_pump": "Water pump error",
           "unknown": "Unknown fault"
         }
-      }
+      },
+      "current_room": { "name": "Cleaning now" }
     },
     "binary_sensor": {
       "mop_installed": { "name": "Mop installed" },

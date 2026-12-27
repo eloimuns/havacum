@@ -94,6 +94,7 @@ async def async_setup_entry(
             HavacumDiscoveredRoomsSensor(coordinator),
             HavacumRestrictedZonesSensor(coordinator),
             HavacumFaultDetailSensor(coordinator),
+            HavacumCurrentRoomSensor(coordinator),
         ]
     )
     async_add_entities(entities)
@@ -178,6 +179,38 @@ class HavacumFaultDetailSensor(HavacumEntity, SensorEntity):
             "last_fault_code": self.coordinator.last_fault_code,
             "last_fault_time": self.coordinator.last_fault_time,
             "fault_history": self.coordinator.fault_history,
+        }
+
+
+class HavacumCurrentRoomSensor(HavacumEntity, SensorEntity):
+    """Displays the room(s) currently being cleaned (resolved from robot 0x59 / active clean)."""
+
+    _attr_translation_key = "current_room"
+    _attr_icon = "mdi:broom"
+
+    def __init__(self, coordinator: HavacumCoordinator) -> None:
+        super().__init__(coordinator, "current_room")
+
+    @property
+    def native_value(self) -> str:
+        status = str(self.dps.get(DP_STATUS, "")).lower()
+        rids, names = self.coordinator.get_current_cleaning_rooms()
+        if names:
+            return ", ".join(names)
+        if status == "smart":
+            return self.coordinator.active_map_name or "Full floor"
+        if status in ("zone_clean", "part_clean"):
+            return status
+        return "—"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        rids, names = self.coordinator.get_current_cleaning_rooms()
+        return {
+            "room_ids": rids,
+            "room_names": names,
+            "robot_status": self.dps.get(DP_STATUS),
+            "active_map": self.coordinator.active_map_name,
         }
 
 
