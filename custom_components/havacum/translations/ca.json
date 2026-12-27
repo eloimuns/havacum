@@ -1,0 +1,303 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connectar Robot Aspirador Tuya Local",
+        "description": "Introdueix les dades locals del teu robot (100% local, sense núvol ni trànsit a internet).",
+        "data": {
+          "name": "Nom del dispositiu",
+          "host": "Adreça IP local",
+          "device_id": "ID de dispositiu Tuya (ID virtual)",
+          "local_key": "Clau local (Local Key)",
+          "protocol_version": "Versió del protocol Tuya"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No s'ha pogut connectar amb el robot per xarxa local. Revisa la IP, el Device ID, la Local Key i assegura't que no estigui ocupat per una altra integració (ex. Tuya Local)."
+    },
+    "abort": {
+      "already_configured": "Aquest robot ja està configurat."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configurar Plantes, Mapes i Habitacions",
+        "description": "Gestiona les teves plantes, habitacions i fitxers de mapa locals sense tocar JSON.",
+        "menu_options": {
+          "add_map": "Afegir o editar planta / mapa (auto-importa habitacions del .bin)",
+          "select_floor_rooms": "Definir / reanomenar totes les habitacions d'una planta",
+          "add_room": "Vincular una habitació concreta amb una Àrea de HA",
+          "delete_item": "Eliminar planta o habitació",
+          "advanced": "Ajustos avançats del protocol"
+        }
+      },
+      "add_map": {
+        "title": "Afegir o editar planta / mapa",
+        "description": "Copia els fitxers .bin, .png o .jpg a /config/havacum_maps/. En triar un .bin s'importen automàticament l'ID del mapa i totes les seves habitacions.",
+        "data": {
+          "floor_name": "Nom de la planta (ex. Pis de baix)",
+          "map_file": "Fitxer de mapa local (/config/havacum_maps/)",
+          "auto_import_rooms": "Auto-importar totes les habitacions del fitxer .bin",
+          "map_id": "ID del mapa (0 = automàtic des del .bin)",
+          "url": "URL local personalitzada (opcional, automàtic si es deixa buit)"
+        }
+      },
+      "select_floor_rooms": {
+        "title": "Triar planta",
+        "description": "Selecciona la planta de la qual vols definir o reanomenar les habitacions de cop.",
+        "data": {
+          "floor_name": "Planta / Mapa"
+        }
+      },
+      "edit_rooms": {
+        "title": "Habitacions — {floor_name}",
+        "description": "Edita els noms de les {room_count} habitacions detectades (deixa-ho buit per esborrar). A sota pots afegir-ne més amb el format ID=Nom (una per línia).",
+        "data": {
+          "extra_rooms": "Afegir habitacions extra (ex. 8=Despatx, una per línia)"
+        }
+      },
+      "add_room": {
+        "title": "Vincular ID d'habitació amb una Àrea",
+        "description": "IDs detectats automàticament al teu robot: {discovered_hint}. Tria directament una Àrea de Home Assistant (o escriu un nom manual).",
+        "data": {
+          "floor_name": "Planta / Mapa",
+          "room_id": "ID d'habitació (0-255)",
+          "area_id": "Àrea de Home Assistant",
+          "room_name": "Nom manual (opcional si tries una Àrea)"
+        }
+      },
+      "delete_item": {
+        "title": "Eliminar planta o habitació",
+        "data": {
+          "target": "Element a eliminar"
+        }
+      },
+      "advanced": {
+        "title": "Ajustos avançats",
+        "data": {
+          "laser_protocol_version": "Versió de trama làser (0 o 1)"
+        }
+      }
+    },
+    "error": {
+      "required": "Tria una Àrea o escriu un nom d'habitació."
+    },
+    "abort": {
+      "no_items": "Encara no hi ha plantes ni habitacions configurades."
+    }
+  },
+  "entity": {
+    "vacuum": {
+      "vacuum": {
+        "state_attributes": {
+          "fan_speed": {
+            "name": "Aspiració",
+            "state": {
+              "close": "Apagat",
+              "gentle": "Suau",
+              "normal": "Normal",
+              "strong": "Fort",
+              "max": "Màxim"
+            }
+          }
+        }
+      }
+    },
+    "camera": {
+      "map_camera": { "name": "Mapa" }
+    },
+    "select": {
+      "work_mode": {
+        "name": "Mode (Escombrar / Fregar)",
+        "state": {
+          "both_work": "Escombrar i fregar",
+          "only_sweep": "Només escombrar",
+          "only_mop": "Només fregar"
+        }
+      },
+      "cleaning_way": {
+        "name": "Patró de neteja",
+        "state": {
+          "auto": "Neteja intel·ligent",
+          "clean_thoroughly": "Escombrar x2",
+          "acrubbing": "Fregat profund",
+          "border": "Cantonades i sòcols",
+          "espiral": "Espiral",
+          "espiral_cuadrada": "Espiral quadrada"
+        }
+      },
+      "water_level": {
+        "name": "Nivell d'aigua",
+        "state": {
+          "close": "Sense aigua",
+          "low": "Baix",
+          "middle": "Mitjà",
+          "high": "Alt"
+        }
+      },
+      "carpet_mode": {
+        "name": "Mode catifes",
+        "state": {
+          "evade": "Evitar catifes",
+          "adaptive": "Adaptatiu",
+          "ignore": "Ignorar"
+        }
+      },
+      "self_clean_strength": {
+        "name": "Intensitat rentat de mopes",
+        "state": {
+          "fast": "Ràpid",
+          "daily": "Diari",
+          "depth": "Profund"
+        }
+      },
+      "active_map": { "name": "Mapa / Planta activa" }
+    },
+    "switch": {
+      "twice_mode": { "name": "Mode Twice (x2)" },
+      "y_mop": { "name": "Fregat intensiu (en Y)" },
+      "auto_boost": { "name": "Turbo en catifes" },
+      "self_clean": { "name": "Rentar mopes" },
+      "drying": { "name": "Assecar mopes" },
+      "dust_collection": { "name": "Buidatge automàtic de pols" },
+      "sound_switch": { "name": "Avisos de veu" },
+      "do_not_disturb": { "name": "No molestar" },
+      "resume_cleaning": { "name": "Reprendre després de carregar" },
+      "child_lock": { "name": "Bloqueig infantil" }
+    },
+    "number": {
+      "volume": { "name": "Volum de veu" },
+      "dust_collection_freq": { "name": "Freqüència de buidatge" }
+    },
+    "sensor": {
+      "battery": { "name": "Bateria" },
+      "status": {
+        "name": "Estat",
+        "state": {
+          "standby": "En espera",
+          "smart": "Neteja intel·ligent",
+          "zone_clean": "Netejant zona",
+          "paused": "En pausa",
+          "goto_pos": "Anant al punt",
+          "pos_arrived": "Destinació assolida",
+          "pos_unarrive": "Destinació inaccessible",
+          "goto_charge": "Tornant a la base",
+          "charging": "Carregant",
+          "charge_done": "Càrrega completa",
+          "sleep": "En repòs",
+          "select_room": "Netejant habitacions",
+          "part_clean": "Neteja puntual",
+          "game": "Mode manual",
+          "mapping": "Escanejant mapa",
+          "collecting_dust": "Buidant dipòsit",
+          "manual": "Control manual",
+          "cleaning_to_continue": "Reprenent neteja",
+          "charging_to_continue": "Carregant per continuar"
+        }
+      },
+      "clean_time": { "name": "Temps de neteja" },
+      "clean_area": { "name": "Àrea netejada" },
+      "clean_area_total": { "name": "Àrea total netejada" },
+      "clean_time_total": { "name": "Temps total netejant" },
+      "clean_count_total": { "name": "Neteges totals" },
+      "side_brush_life": { "name": "Vida raspall lateral" },
+      "main_brush_life": { "name": "Vida raspall central" },
+      "filter_life": { "name": "Vida del filtre" },
+      "mop_life": { "name": "Vida de la mopa" },
+      "discovered_rooms": { "name": "Habitacions detectades" },
+      "restricted_zones": { "name": "Zones restringides actives" }
+    },
+    "binary_sensor": {
+      "mop_installed": { "name": "Mopa instal·lada" },
+      "fault": { "name": "Error" }
+    }
+  },
+  "services": {
+    "clean_rooms": {
+      "name": "Netejar habitacions",
+      "description": "Neteja una o diverses habitacions per nom o ID 100% en local.",
+      "fields": {
+        "entry_id": { "name": "ID d'integració", "description": "Opcional si només tens un robot." },
+        "rooms": { "name": "Habitacions", "description": "Llista de noms o IDs numèrics d'habitació." },
+        "passes": { "name": "Passades", "description": "Nombre de passades (1-3)." },
+        "work_mode": { "name": "Mode (Escombrar / Fregar)", "description": "Forçar mode només escombrar, només fregar o tots dos." },
+        "suction": { "name": "Potència d'aspiració", "description": "Forçar potència de succió." },
+        "water_level": { "name": "Nivell d'aigua", "description": "Forçar cabal d'aigua per fregar." },
+        "map_name": { "name": "Planta / Mapa", "description": "Planta on cercar els noms d'habitació." }
+      }
+    },
+    "switch_map": {
+      "name": "Canviar planta / mapa",
+      "description": "Canvia el mapa actiu del robot en local.",
+      "fields": {
+        "entry_id": { "name": "ID d'integració" },
+        "map_name": { "name": "Nom del mapa", "description": "Nom de la planta configurada (ex. Pis de baix)." },
+        "map_id": { "name": "ID del mapa", "description": "ID numèric del mapa (opcional)." },
+        "url": { "name": "URL local del mapa", "description": "URL HTTP local del fitxer .bin (opcional)." }
+      }
+    },
+    "set_restricted_zones": {
+      "name": "Configurar zones restringides",
+      "description": "Defineix zones prohibides (no passar / no fregar) al mapa actiu.",
+      "fields": {
+        "entry_id": { "name": "ID d'integració" },
+        "zones": { "name": "Zones", "description": "Llista de zones amb coordenades, mode (no_go, no_mop) i nom. Llista buida les esborra totes." }
+      }
+    },
+    "set_virtual_walls": {
+      "name": "Configurar parets virtuals",
+      "description": "Defineix línies de paret virtual al mapa actiu.",
+      "fields": {
+        "entry_id": { "name": "ID d'integració" },
+        "walls": { "name": "Parets", "description": "Llista de parets amb x1, y1, x2, y2. Llista buida les esborra totes." }
+      }
+    },
+    "split_room": {
+      "name": "Dividir habitació",
+      "description": "Divideix una habitació en dues traçant una línia (x1, y1)-(x2, y2).",
+      "fields": {
+        "entry_id": { "name": "ID d'integració" },
+        "room": { "name": "Habitació (ID o nom)" },
+        "x1": { "name": "Inici X" },
+        "y1": { "name": "Inici Y" },
+        "x2": { "name": "Final X" },
+        "y2": { "name": "Final Y" }
+      }
+    },
+    "merge_rooms": {
+      "name": "Unir habitacions",
+      "description": "Uneix dues habitacions adjacents.",
+      "fields": {
+        "entry_id": { "name": "ID d'integració" },
+        "room_1": { "name": "Primera habitació (ID o nom)" },
+        "room_2": { "name": "Segona habitació (ID o nom)" }
+      }
+    },
+    "rename_rooms": {
+      "name": "Reanomenar habitacions",
+      "description": "Desa els noms de les habitacions directament al robot.",
+      "fields": {
+        "entry_id": { "name": "ID d'integració" },
+        "rooms": { "name": "Mapa ID → Nom", "description": "Diccionari d'ID d'habitació a nou nom." }
+      }
+    },
+    "set_room_order": {
+      "name": "Definir ordre d'habitacions",
+      "description": "Estableix l'ordre en què el robot neteja les habitacions.",
+      "fields": {
+        "entry_id": { "name": "ID d'integració" },
+        "rooms": { "name": "Llista ordenada d'habitacions" }
+      }
+    },
+    "send_raw_command": {
+      "name": "Enviar comanda DP 15 en cru",
+      "description": "Envia una trama hexadecimal directament a DP 15 (command_trans) per a proves.",
+      "fields": {
+        "entry_id": { "name": "ID d'integració" },
+        "hex_payload": { "name": "Trama hexadecimal" }
+      }
+    }
+  }
+}

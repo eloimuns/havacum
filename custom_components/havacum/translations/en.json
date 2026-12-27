@@ -53,7 +53,7 @@
       },
       "edit_rooms": {
         "title": "Edit rooms — {floor_name}",
-        "description": "Rename any of the {room_count} rooms below (leave empty to remove). Add extra rooms at the bottom using `ID=Name` (one per line).",
+        "description": "Rename any of the {room_count} rooms below (leave empty to remove). Add extra rooms at the bottom using ID=Name (one per line).",
         "data": {
           "extra_rooms": "Add extra rooms (e.g. 8=Office, one per line)"
         }
@@ -212,6 +212,92 @@
     "binary_sensor": {
       "mop_installed": { "name": "Mop installed" },
       "fault": { "name": "Fault" }
+    }
+  },
+  "services": {
+    "clean_rooms": {
+      "name": "Clean rooms",
+      "description": "Clean one or more rooms by name or numeric ID 100% locally.",
+      "fields": {
+        "entry_id": { "name": "Config Entry ID", "description": "Optional if you only have one vacuum." },
+        "rooms": { "name": "Rooms", "description": "List of room names or numeric room IDs." },
+        "passes": { "name": "Passes", "description": "Number of cleaning passes (1-3)." },
+        "work_mode": { "name": "Cleaning mode", "description": "Override sweep only, mop only, or sweep & mop." },
+        "suction": { "name": "Suction power", "description": "Override suction power." },
+        "water_level": { "name": "Water level", "description": "Override mopping water flow." },
+        "map_name": { "name": "Floor / Map", "description": "Floor to resolve room names against." }
+      }
+    },
+    "switch_map": {
+      "name": "Switch floor / map",
+      "description": "Switch the robot's active floor map locally.",
+      "fields": {
+        "entry_id": { "name": "Config Entry ID" },
+        "map_name": { "name": "Map name", "description": "Configured floor name (e.g. Downstairs)." },
+        "map_id": { "name": "Map ID", "description": "Optional numeric map ID." },
+        "url": { "name": "Local map URL", "description": "Optional local HTTP URL for the .bin file." }
+      }
+    },
+    "set_restricted_zones": {
+      "name": "Set restricted zones",
+      "description": "Define restricted (no-go / no-mop) zones on the active map.",
+      "fields": {
+        "entry_id": { "name": "Config Entry ID" },
+        "zones": { "name": "Zones", "description": "List of zones with coordinates, mode (no_go, no_mop), and name. Empty list clears all." }
+      }
+    },
+    "set_virtual_walls": {
+      "name": "Set virtual walls",
+      "description": "Define virtual barrier lines on the active map.",
+      "fields": {
+        "entry_id": { "name": "Config Entry ID" },
+        "walls": { "name": "Walls", "description": "List of walls with x1, y1, x2, y2. Empty list clears all." }
+      }
+    },
+    "split_room": {
+      "name": "Split room",
+      "description": "Split a room into two along a line (x1, y1)-(x2, y2).",
+      "fields": {
+        "entry_id": { "name": "Config Entry ID" },
+        "room": { "name": "Room (ID or name)" },
+        "x1": { "name": "Start X" },
+        "y1": { "name": "Start Y" },
+        "x2": { "name": "End X" },
+        "y2": { "name": "End Y" }
+      }
+    },
+    "merge_rooms": {
+      "name": "Merge rooms",
+      "description": "Merge two adjacent rooms.",
+      "fields": {
+        "entry_id": { "name": "Config Entry ID" },
+        "room_1": { "name": "First room (ID or name)" },
+        "room_2": { "name": "Second room (ID or name)" }
+      }
+    },
+    "rename_rooms": {
+      "name": "Rename rooms",
+      "description": "Save room names directly onto the robot.",
+      "fields": {
+        "entry_id": { "name": "Config Entry ID" },
+        "rooms": { "name": "ID → Name map", "description": "Dictionary mapping room ID to new name." }
+      }
+    },
+    "set_room_order": {
+      "name": "Set room order",
+      "description": "Set the preferred room cleaning sequence.",
+      "fields": {
+        "entry_id": { "name": "Config Entry ID" },
+        "rooms": { "name": "Ordered list of rooms" }
+      }
+    },
+    "send_raw_command": {
+      "name": "Send raw DP 15 command",
+      "description": "Send a raw hexadecimal frame directly to DP 15 (command_trans) for testing.",
+      "fields": {
+        "entry_id": { "name": "Config Entry ID" },
+        "hex_payload": { "name": "Hex frame" }
+      }
     }
   }
 }
