@@ -255,6 +255,22 @@ def render_tuya_map_png(
         y2 = int(h - ((wall.get("y2", 0) / max(scale, 1)) + parsed.origin_y))
         _draw_line(rgb, w, h, x1, y1, x2, y2, COLOR_VWALL)
 
+    # Upscale small maps (e.g. 121x158) with crisp nearest-neighbor scaling for HA cards
+    upscale = 3 if max(w, h) < 180 else (2 if max(w, h) < 320 else 1)
+    if upscale > 1:
+        nw, nh = w * upscale, h * upscale
+        scaled = bytearray(nw * nh * 3)
+        for y in range(h):
+            row_start = y * w * 3
+            row_out = bytearray()
+            for x in range(w):
+                px = rgb[row_start + x * 3 : row_start + x * 3 + 3]
+                row_out.extend(px * upscale)
+            for dy in range(upscale):
+                dst = (y * upscale + dy) * nw * 3
+                scaled[dst : dst + nw * 3] = row_out
+        return encode_rgb_png(nw, nh, scaled)
+
     return encode_rgb_png(w, h, rgb)
 
 

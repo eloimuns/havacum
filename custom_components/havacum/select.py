@@ -78,13 +78,19 @@ class HavacumActiveMapSelect(HavacumEntity, SelectEntity):
 
     def __init__(self, coordinator: HavacumCoordinator) -> None:
         super().__init__(coordinator, "active_map")
-        self._attr_options = list(coordinator.maps_config.keys())
+
+    @property
+    def options(self) -> list[str]:
+        return list(self.coordinator.maps_config.keys())
 
     @property
     def current_option(self) -> str | None:
-        if self.coordinator.active_map_name in self._attr_options:
+        opts = self.options
+        if not opts:
+            return None
+        if self.coordinator.active_map_name in opts:
             return self.coordinator.active_map_name
-        return None
+        return opts[0]
 
     async def async_select_option(self, option: str) -> None:
         await self.coordinator.async_switch_map(map_name=option)

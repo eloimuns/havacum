@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -31,6 +32,7 @@ from .const import (
     DP_SWITCH_CHARGE,
     DP_WORK_MODE,
     DP_Y_MOP,
+    MAP_URL_PREFIX,
     STORAGE_KEY,
     STORAGE_VERSION,
     SUCTION_TO_INT,
@@ -154,6 +156,9 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.active_map_name = saved["active_map_name"]
             if "twice_mode" in saved:
                 self.twice_mode = bool(saved["twice_mode"])
+
+        if self.maps_config and self.active_map_name not in self.maps_config:
+            self.active_map_name = next(iter(self.maps_config.keys()))
 
         try:
             initial_dps = await self.client.query_dps()
@@ -374,23 +379,44 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
 
+    def _resolve_local_map_url(self, raw_url: str, map_file: str = "") -> str:
+        """Convert a relative /api/havacum/maps/... path or map_file into a full LAN HTTP URL."""
+        url = (raw_url or "").strip()
+        if not url and map_file.endswith(".bin"):
+            url = f"{MAP_URL_PREFIX}/{map_file}"
+        if url.startswith("/"):
+            try:
+                base = get_url(self.hass, allow_external=False, allow_ip=True, prefer_external=False)
+            except NoURLAvailableError:
+                try:
+                    base = get_url(self.hass, allow_ip=True, prefer_external=False)
+                except NoURLAvailableError:
+                    base = ""
+            if base:
+                url = f"{base.rstrip('/')}{url}"
+        return url
+
     async def async_switch_map(self, map_name: str | None = None, map_id: int | None = None, url: str = "") -> None:
         """Switch active floor/map locally via DP 15 (command_trans)."""
         raw_hex = ""
+        map_file = ""
         if map_name:
             cfg = self.maps_config.get(map_name)
             if cfg is None:
                 raise ValueError(f"Unknown map '{map_name}'. Configured maps: {list(self.maps_config.keys())}")
             map_id = int(cfg.get("map_id", 0))
+            map_file = str(cfg.get("map_file", "")).strip()
             url = url or str(cfg.get("url", ""))
             raw_hex = str(cfg.get("raw_hex", ""))
+
+        full_url = self._resolve_local_map_url(url, map_file=map_file)
 
         if raw_hex:
             payload_b64 = encode_raw_hex(raw_hex)
         elif map_id is not None:
             payload_b64 = encode_use_map_0x2e(
                 map_id=map_id,
-                url=url,
+                url=full_url,
                 protocol_version=self.laser_protocol_version,
             )
         else:
@@ -399,6 +425,7 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
         if map_name:
             self.active_map_name = map_name
+            await self._async_save_discovered()
             self.async_set_updated_data(dict(self._dps))
 
     async def async_set_restricted_zones(self, zones: list[dict[str, Any]]) -> None:

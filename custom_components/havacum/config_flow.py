@@ -26,6 +26,7 @@ from .const import (
 )
 from .map_server import MAPS_DIR_NAME
 from .protocol import AsyncTuyaClient
+from .protocol.map_parser import ParsedTuyaMap, parse_tuya_map_bin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -91,6 +92,9 @@ class HavacumConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class HavacumOptionsFlow(config_entries.OptionsFlow):
     """Visual menu-driven configuration for floors, rooms, and local map files (no JSON!)."""
 
+    def __init__(self) -> None:
+        self._selected_floor_for_rooms: str | None = None
+
     def _current_maps(self) -> dict[str, dict[str, Any]]:
         raw = self.config_entry.options.get(CONF_MAPS, {})
         return copy.deepcopy(raw) if isinstance(raw, dict) else {}
@@ -107,8 +111,11 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
             },
         )
 
+    def _maps_dir(self) -> Path:
+        return Path(self.hass.config.path(MAPS_DIR_NAME))
+
     def _list_local_map_files(self) -> list[str]:
-        maps_dir = Path(self.hass.config.path(MAPS_DIR_NAME))
+        maps_dir = self._maps_dir()
         if not maps_dir.is_dir():
             return [""]
         files = sorted(
@@ -118,6 +125,35 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
         )
         return [""] + files
 
+    async def _async_parse_local_bin(self, map_file: str) -> ParsedTuyaMap | None:
+        if not map_file or not map_file.lower().endswith(".bin"):
+            return None
+        maps_dir = self._maps_dir()
+        target = (maps_dir / Path(map_file).name).resolve()
+        if not target.is_relative_to(maps_dir.resolve()) or not target.is_file():
+            return None
+
+        def _read_and_parse() -> ParsedTuyaMap | None:
+            return parse_tuya_map_bin(target.read_bytes())
+
+        return await self.hass.async_add_executor_job(_read_and_parse)
+
+    @staticmethod
+    def _merge_bin_rooms(existing: dict[str, int], parsed: ParsedTuyaMap) -> dict[str, int]:
+        """Merge rooms parsed from a .bin map without overwriting user-renamed room IDs."""
+        merged: dict[str, int] = {str(k): int(v) for k, v in existing.items()}
+        existing_ids = set(merged.values())
+        for room in parsed.rooms:
+            if room.room_id in existing_ids:
+                continue
+            base_name = room.name.strip() or f"Habitación {room.room_id}"
+            candidate = base_name
+            if candidate in merged:
+                candidate = f"{base_name} ({room.room_id})"
+            merged[candidate] = int(room.room_id)
+            existing_ids.add(int(room.room_id))
+        return merged
+
     def _get_discovered_info(self) -> tuple[list[int], dict[int, str]]:
         coord = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
         if coord is None:
@@ -126,14 +162,17 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Main visual options menu."""
-        menu_options = ["add_map", "add_room"]
+        menu_options = ["add_map"]
+        if self._current_maps():
+            menu_options.append("select_floor_rooms")
+        menu_options.append("add_room")
         if self._current_maps():
             menu_options.append("delete_item")
         menu_options.append("advanced")
         return self.async_show_menu(step_id="init", menu_options=menu_options)
 
     async def async_step_add_map(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Add or update a floor / map without writing JSON."""
+        """Add or update a floor / map with automatic .bin room & map_id import."""
         errors: dict[str, str] = {}
         maps = self._current_maps()
         local_files = self._list_local_map_files()
@@ -146,33 +185,137 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
                 existing = maps.get(floor_name, {})
                 map_file = user_input.get("map_file", "").strip()
                 url = user_input.get("url", "").strip()
+                map_id = int(user_input.get("map_id", 0))
+                auto_import = bool(user_input.get("auto_import_rooms", True))
+
+                rooms: dict[str, int] = dict(existing.get("rooms", {}))
+                parsed = await self._async_parse_local_bin(map_file)
+                if parsed is not None:
+                    if map_id == 0 and parsed.map_id:
+                        map_id = int(parsed.map_id)
+                    if auto_import and parsed.rooms:
+                        rooms = self._merge_bin_rooms(rooms, parsed)
+
                 if not url and map_file.endswith(".bin"):
                     url = f"{MAP_URL_PREFIX}/{map_file}"
+
                 maps[floor_name] = {
-                    "map_id": int(user_input["map_id"]),
+                    "map_id": map_id,
                     "map_file": map_file,
                     "url": url,
-                    "rooms": existing.get("rooms", {}),
+                    "rooms": rooms,
                 }
                 return self._save_options(maps)
 
-        next_id = len(maps) + 1
+        default_name = "Piso abajo" if not maps else ("Piso arriba" if len(maps) == 1 else f"Planta {len(maps) + 1}")
         schema = vol.Schema(
             {
-                vol.Required("floor_name", default=f"Planta {next_id}"): str,
-                vol.Required("map_id", default=next_id): vol.All(vol.Coerce(int), vol.Range(min=0, max=99999999)),
+                vol.Required("floor_name", default=default_name): str,
                 vol.Optional("map_file", default=""): vol.In(local_files),
+                vol.Optional("auto_import_rooms", default=True): bool,
+                vol.Optional("map_id", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=4294967295)),
                 vol.Optional("url", default=""): str,
             }
         )
         return self.async_show_form(step_id="add_map", data_schema=schema, errors=errors)
+
+    async def async_step_select_floor_rooms(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Choose a floor to bulk-edit or auto-import all its rooms in one screen."""
+        maps = self._current_maps()
+        if not maps:
+            return self.async_abort(reason="no_items")
+
+        floor_names = list(maps.keys())
+        if len(floor_names) == 1:
+            self._selected_floor_for_rooms = floor_names[0]
+            return await self.async_step_edit_rooms()
+
+        if user_input is not None:
+            self._selected_floor_for_rooms = user_input["floor_name"]
+            return await self.async_step_edit_rooms()
+
+        schema = vol.Schema({vol.Required("floor_name", default=floor_names[0]): vol.In(floor_names)})
+        return self.async_show_form(step_id="select_floor_rooms", data_schema=schema)
+
+    async def async_step_edit_rooms(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Define or rename ALL rooms of the selected floor in a single form."""
+        maps = self._current_maps()
+        floor_name = self._selected_floor_for_rooms or next(iter(maps.keys()), None)
+        if not floor_name or floor_name not in maps:
+            return self.async_abort(reason="no_items")
+
+        floor_cfg = maps[floor_name]
+        existing_rooms: dict[str, int] = {
+            str(k): int(v) for k, v in floor_cfg.get("rooms", {}).items()
+        }
+        id_to_name: dict[int, str] = {int(rid): name for name, rid in existing_rooms.items()}
+
+        # Also pull any rooms present inside this floor's .bin file
+        parsed = await self._async_parse_local_bin(str(floor_cfg.get("map_file", "")))
+        if parsed is not None:
+            for room in parsed.rooms:
+                id_to_name.setdefault(int(room.room_id), room.name.strip() or f"Habitación {room.room_id}")
+
+        if not id_to_name:
+            discovered_ids, discovered_names = self._get_discovered_info()
+            for rid in discovered_ids:
+                id_to_name.setdefault(int(rid), discovered_names.get(rid, f"Habitación {rid}"))
+
+        sorted_ids = sorted(id_to_name.keys())
+
+        if user_input is not None:
+            new_rooms: dict[str, int] = {}
+            for rid in sorted_ids:
+                val = str(user_input.get(f"room_{rid}", "")).strip()
+                if val:
+                    name = val if val not in new_rooms else f"{val} ({rid})"
+                    new_rooms[name] = rid
+
+            # Parse optional extra_rooms lines ("ID=Nombre", one per line or comma-separated)
+            raw_extra = str(user_input.get("extra_rooms", "")).strip()
+            if raw_extra:
+                for chunk in raw_extra.replace(",", "\n").splitlines():
+                    part = chunk.strip()
+                    if not part or "=" not in part:
+                        continue
+                    rid_str, rname = part.split("=", 1)
+                    rid_str = rid_str.strip()
+                    rname = rname.strip()
+                    if rid_str.isdigit() and rname:
+                        rid_int = int(rid_str)
+                        if 0 <= rid_int <= 255:
+                            # Remove old entry for same ID if present
+                            for k_old, v_old in list(new_rooms.items()):
+                                if v_old == rid_int:
+                                    del new_rooms[k_old]
+                            name = rname if rname not in new_rooms else f"{rname} ({rid_int})"
+                            new_rooms[name] = rid_int
+
+            maps[floor_name]["rooms"] = new_rooms
+            return self._save_options(maps)
+
+        fields: dict[Any, Any] = {}
+        for rid in sorted_ids:
+            fields[vol.Optional(f"room_{rid}", default=id_to_name[rid])] = str
+        fields[vol.Optional("extra_rooms", default="")] = selector.TextSelector(
+            selector.TextSelectorConfig(multiline=True)
+        )
+
+        return self.async_show_form(
+            step_id="edit_rooms",
+            data_schema=vol.Schema(fields),
+            description_placeholders={
+                "floor_name": floor_name,
+                "room_count": str(len(sorted_ids)),
+            },
+        )
 
     async def async_step_add_room(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Link a robot room ID directly to an existing Home Assistant Area (or custom name)."""
         errors: dict[str, str] = {}
         maps = self._current_maps()
         if not maps:
-            maps["Planta 1"] = {"map_id": 1, "map_file": "", "url": "", "rooms": {}}
+            maps["Piso abajo"] = {"map_id": 1, "map_file": "", "url": "", "rooms": {}}
 
         discovered_ids, discovered_names = self._get_discovered_info()
         floor_names = list(maps.keys())
@@ -203,7 +346,7 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
         hint = ", ".join(
             f"{rid} ({discovered_names[rid]})" if rid in discovered_names else str(rid)
             for rid in discovered_ids
-        ) or "ninguno aún (pulsa una habitación en la app)"
+        ) or "ninguno aún (o importa un .bin en Añadir/editar planta)"
 
         schema = vol.Schema(
             {

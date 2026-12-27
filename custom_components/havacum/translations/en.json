@@ -26,20 +26,36 @@
         "title": "Configure Floors, Maps & Rooms",
         "description": "Manage your floors, rooms, and local map files without editing JSON.",
         "menu_options": {
-          "add_map": "Add or edit a floor / map",
-          "add_room": "Link room ID to Home Assistant Area",
+          "add_map": "Add or edit a floor / map (auto-imports .bin rooms)",
+          "select_floor_rooms": "Edit / rename all rooms on a floor",
+          "add_room": "Link a single room ID to a Home Assistant Area",
           "delete_item": "Delete a floor or room",
           "advanced": "Advanced protocol settings"
         }
       },
       "add_map": {
         "title": "Add or edit floor / map",
-        "description": "Place optional .bin, .png, or .jpg map files in /config/havacum_maps/ to select them below.",
+        "description": "Place your .bin, .png, or .jpg map files in /config/havacum_maps/. Selecting a .bin file automatically imports its map ID and all rooms.",
         "data": {
           "floor_name": "Floor / Map name",
-          "map_id": "Map ID",
           "map_file": "Local map file (/config/havacum_maps/)",
-          "url": "Optional local URL override"
+          "auto_import_rooms": "Auto-import rooms from .bin file",
+          "map_id": "Map ID (0 = auto from .bin)",
+          "url": "Optional local URL override (auto if empty)"
+        }
+      },
+      "select_floor_rooms": {
+        "title": "Select floor to edit rooms",
+        "description": "Choose which floor's rooms you want to define or rename.",
+        "data": {
+          "floor_name": "Floor / Map"
+        }
+      },
+      "edit_rooms": {
+        "title": "Edit rooms — {floor_name}",
+        "description": "Rename any of the {room_count} rooms below (leave empty to remove). Add extra rooms at the bottom using `ID=Name` (one per line).",
+        "data": {
+          "extra_rooms": "Add extra rooms (e.g. 8=Office, one per line)"
         }
       },
       "add_room": {

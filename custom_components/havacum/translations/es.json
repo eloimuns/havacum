@@ -26,20 +26,36 @@
         "title": "Configurar Plantas, Mapas y Habitaciones",
         "description": "Gestiona tus plantas, habitaciones y archivos de mapa locales sin tocar JSON.",
         "menu_options": {
-          "add_map": "Añadir o editar planta / mapa",
-          "add_room": "Vincular ID de habitación con un Área de HA",
+          "add_map": "Añadir o editar planta / mapa (auto-importa habitaciones del .bin)",
+          "select_floor_rooms": "Definir / renombrar todas las habitaciones de una planta",
+          "add_room": "Vincular una habitación concreta con un Área de HA",
           "delete_item": "Eliminar planta o habitación",
           "advanced": "Ajustes avanzados del protocolo"
         }
       },
       "add_map": {
         "title": "Añadir o editar planta / mapa",
-        "description": "Puedes colocar archivos de mapa (.bin, .png o .jpg) en /config/havacum_maps/ para elegirlos aquí.",
+        "description": "Copia tus archivos .bin, .png o .jpg en /config/havacum_maps/. Al elegir un .bin se importan automáticamente el ID del mapa y todas sus habitaciones.",
         "data": {
           "floor_name": "Nombre de la planta (ej. Piso abajo)",
-          "map_id": "ID del mapa",
           "map_file": "Archivo de mapa local (/config/havacum_maps/)",
-          "url": "URL local personalizada (opcional)"
+          "auto_import_rooms": "Auto-importar todas las habitaciones del archivo .bin",
+          "map_id": "ID del mapa (0 = automático desde el .bin)",
+          "url": "URL local personalizada (opcional, automático si se deja vacío)"
+        }
+      },
+      "select_floor_rooms": {
+        "title": "Elegir planta",
+        "description": "Selecciona la planta cuyas habitaciones quieres definir o renombrar de golpe.",
+        "data": {
+          "floor_name": "Planta / Mapa"
+        }
+      },
+      "edit_rooms": {
+        "title": "Habitaciones — {floor_name}",
+        "description": "Edita los nombres de las {room_count} habitaciones detectadas (déjalo vacío para borrar). Abajo puedes añadir más con el formato ID=Nombre (una por línea).",
+        "data": {
+          "extra_rooms": "Añadir habitaciones extra (ej. 8=Despacho, una por línea)"
         }
       },
       "add_room": {

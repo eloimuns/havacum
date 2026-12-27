@@ -3,13 +3,17 @@
 
 Requires a free Tuya IoT Platform project (iot.tuya.com) subscribed to:
   - IoT Core
-  - Robot Vacuum / Sweeping Robot Open Service (if required by your region)
+  - Sweeping Robot Open Service / Robot Vacuum Open APIs
 
 Reads credentials from .env (NEVER commit .env):
   CONGA_DEVICE_ID=...
   TUYA_ACCESS_ID=...
   TUYA_ACCESS_SECRET=...
   TUYA_REGION=eu   # eu, us, cn, in
+
+Outputs deduplicated per-floor `.bin` files + PNG previews into `captures/maps/`.
+Copy the `.bin` files to `/config/havacum_maps/` in Home Assistant and configure them
+from Settings -> Devices & Services -> HA Vacuum -> Configure (100% offline afterwards!).
 """
 from __future__ import annotations
 
@@ -167,63 +171,56 @@ def main() -> None:
     if api is None:
         raise SystemExit(f"Authentication failed on all regions: {last_err}")
 
-    # 1. Inspect device logs for command_trans (type=6 app->robot, type=7 robot->app)
-    #    This also reveals exact 0x2E mapId + OSS URLs sent when switching floors!
-    import base64
-    from laser_protocol import decode_command_trans
+    # 1. Fetch saved cleaning/map history via Tuya Sweeper API (file_type='pic')
+    res = api.request(
+        "GET",
+        f"/v1.0/users/sweepers/file/{dev_id}/list",
+        {"page_no": 1, "page_size": 50, "file_type": "pic"},
+    )
+    if not res.get("success"):
+        raise SystemExit(f"Sweeper file list error: {json.dumps(res, ensure_ascii=False)}")
 
-    now_ms = int(time.time() * 1000)
-    day_ago_ms = now_ms - 48 * 3600 * 1000
-    for log_type in ("6", "7"):
-        res = api.request(
+    datas = (res.get("result") or {}).get("datas") or []
+    print(f"Found {len(datas)} map records on Tuya Cloud.")
+
+    # Deduplicate by floor map_id prefix in `extend` (keep newest record per floor)
+    best_by_floor: dict[str, dict[str, Any]] = {}
+    for item in datas:
+        ext = str(item.get("extend", ""))
+        floor_key = ext.split("_")[0] if "_" in ext else str(item.get("id"))
+        prev = best_by_floor.get(floor_key)
+        if prev is None or int(item.get("time", 0)) > int(prev.get("time", 0)):
+            best_by_floor[floor_key] = item
+
+    print(f"Unique floor map IDs detected: {len(best_by_floor)}\n")
+    for idx, (floor_key, item) in enumerate(best_by_floor.items(), 1):
+        item_id = item.get("id")
+        ext = str(item.get("extend", ""))
+        parts = ext.split("_")
+        area_hint = f"{parts[4]}m2" if len(parts) >= 5 else "unknown"
+        print(f"[{idx}/{len(best_by_floor)}] floor_map_id={floor_key} record_id={item_id} (~{area_hint})")
+        dl = api.request(
             "GET",
-            f"/v1.0/devices/{dev_id}/logs",
-            {
-                "type": log_type,
-                "codes": "command_trans",
-                "start_time": day_ago_ms,
-                "end_time": now_ms,
-                "size": 50,
-            },
+            f"/v1.0/users/sweepers/file/{dev_id}/download",
+            {"id": str(item_id)},
         )
-        logs = (res.get("result") or {}).get("logs", []) if res.get("success") else []
-        print(f"Logs type={log_type} command_trans: count={len(logs)}")
-        seen_urls: set[str] = set()
-        for entry in logs:
-            val = entry.get("value", "")
-            frame = decode_command_trans(val)
-            if frame is not None:
-                op = f"0x{frame.cmd:02x}"
-                if frame.cmd in (0x2E, 0x2A, 0x24, 0x25, 0x58, 0x59, 0x38, 0x39):
-                    print(f"  [{entry.get('event_time')}] {op} len={len(frame.data)} ascii={frame.ascii_strings} hex={frame.hex[:80]}")
-                for s in frame.ascii_strings:
-                    if "http" in s:
-                        url = s[s.find("http") :]
-                        if url not in seen_urls:
-                            seen_urls.add(url)
-                            print(f"  >>> FOUND MAP URL in {op}: {url[:100]}...")
-                            try:
-                                raw = download_url(url)
-                                save_and_parse(out_dir, f"map_from_log_{len(seen_urls)}", raw)
-                            except Exception as err:
-                                print(f"      Download error: {err}")
+        result = dl.get("result") or {}
+        if not dl.get("success") or not isinstance(result, dict):
+            print(f"  Download link error: {dl}")
+            continue
+        for key, url in result.items():
+            if isinstance(url, str) and url.startswith("http"):
+                raw = download_url(url)
+                save_and_parse(out_dir, f"floor_{floor_key}_{area_hint}", raw)
 
-    # 2. Try Tuya Sweeper API file list with Tuya's exact param combinations
-    for endpoint, params in [
-        (f"/v1.0/users/sweepers/file/{dev_id}/list", {"has_url": "true", "limit": 10, "start_id": 0}),
-        (f"/v1.0/users/sweepers/file/{dev_id}/list", {"map_type": 0, "limit": 10}),
-        (f"/v1.0/users/sweepers/file/{dev_id}/list", {"map_type": 1, "limit": 10}),
-        (f"/v1.0/users/sweepers/file/{dev_id}/list", {"type": 0, "limit": 10}),
-        (f"/v1.0/users/sweepers/file/{dev_id}/list", {"type": 1, "limit": 10}),
-        (f"/v1.0/users/sweepers/file/{dev_id}/download", {"map_id": 1}),
-        (f"/v1.0/users/sweepers/file/{dev_id}/download", {"map_id": 2}),
-        (f"/v1.0/users/sweepers/file/{dev_id}/realtime-map", {"is_realtime": "true"}),
-    ]:
-        res = api.request("GET", endpoint, params)
-        if res.get("success") or res.get("code") != 115014:
-            print(f"\nGET {endpoint} {params} -> {json.dumps(res, ensure_ascii=False)[:600]}")
-        else:
-            print(f"GET {endpoint} {params} -> param error (115014)")
+    # 2. Also try realtime-map in case the model populates it
+    rt = api.request("GET", f"/v1.0/users/sweepers/file/{dev_id}/realtime-map")
+    rt_list = rt.get("result") if rt.get("success") and isinstance(rt.get("result"), list) else []
+    for entry in rt_list:
+        if isinstance(entry, dict) and entry.get("map_type") == 0 and entry.get("map_url"):
+            print("\nDownloading realtime-map (map_type=0)...")
+            raw = download_url(str(entry["map_url"]))
+            save_and_parse(out_dir, "realtime_map", raw)
 
 
 if __name__ == "__main__":
