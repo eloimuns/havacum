@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -19,8 +20,18 @@ async def async_setup_entry(
     coordinator: HavacumCoordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
         [
-            HavacumDpNumber(coordinator, "volume", DP_VOLUME, 0, 100, 5, "mdi:volume-high"),
-            HavacumDpNumber(coordinator, "dust_collection_freq", DP_DUST_COLLECTION_NUM, 0, 10, 1, "mdi:delete-clock"),
+            HavacumDpNumber(coordinator, "volume", DP_VOLUME, 0, 100, 5, "mdi:volume-high", EntityCategory.CONFIG, True),
+            HavacumDpNumber(
+                coordinator,
+                "dust_collection_freq",
+                DP_DUST_COLLECTION_NUM,
+                0,
+                10,
+                1,
+                "mdi:delete-clock",
+                EntityCategory.CONFIG,
+                False,
+            ),
         ]
     )
 
@@ -39,6 +50,8 @@ class HavacumDpNumber(HavacumEntity, NumberEntity):
         max_val: float,
         step: float,
         icon: str,
+        category: EntityCategory | None = None,
+        enabled_default: bool = True,
     ) -> None:
         super().__init__(coordinator, key)
         self._attr_translation_key = key
@@ -46,6 +59,8 @@ class HavacumDpNumber(HavacumEntity, NumberEntity):
         self._attr_native_max_value = max_val
         self._attr_native_step = step
         self._attr_icon = icon
+        self._attr_entity_category = category
+        self._attr_entity_registry_enabled_default = enabled_default
         self._dp_id = dp_id
 
     @property

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -33,8 +34,16 @@ async def async_setup_entry(
         HavacumDpSelect(coordinator, "work_mode", DP_WORK_MODE, WORK_MODES, "mdi:broom"),
         HavacumDpSelect(coordinator, "cleaning_way", DP_CLEANING_WAY, CLEANING_WAYS, "mdi:map-marker-path"),
         HavacumDpSelect(coordinator, "water_level", DP_CISTERN, WATER_LEVELS, "mdi:water"),
-        HavacumDpSelect(coordinator, "carpet_mode", DP_CARPET_PREFER, CARPET_MODES, "mdi:rug"),
-        HavacumDpSelect(coordinator, "self_clean_strength", DP_SELF_CLEAN_STRENGTH, SELF_CLEAN_STRENGTHS, "mdi:water-sync"),
+        HavacumDpSelect(coordinator, "carpet_mode", DP_CARPET_PREFER, CARPET_MODES, "mdi:rug", EntityCategory.CONFIG),
+        HavacumDpSelect(
+            coordinator,
+            "self_clean_strength",
+            DP_SELF_CLEAN_STRENGTH,
+            SELF_CLEAN_STRENGTHS,
+            "mdi:water-sync",
+            EntityCategory.CONFIG,
+            False,
+        ),
     ]
     if coordinator.maps_config:
         entities.append(HavacumActiveMapSelect(coordinator))
@@ -51,11 +60,15 @@ class HavacumDpSelect(HavacumEntity, SelectEntity):
         dp_id: str,
         options: list[str],
         icon: str,
+        category: EntityCategory | None = None,
+        enabled_default: bool = True,
     ) -> None:
         super().__init__(coordinator, translation_key)
         self._attr_translation_key = translation_key
         self._attr_options = options
         self._attr_icon = icon
+        self._attr_entity_category = category
+        self._attr_entity_registry_enabled_default = enabled_default
         self._dp_id = dp_id
 
     @property

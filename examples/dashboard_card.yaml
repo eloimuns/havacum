@@ -65,8 +65,10 @@ cards:
         entity: switch.conga_9590_carpet_auto_boost
         name: Turbo catifes
       - type: tile
-        entity: switch.rebedor_conga_9590_spin_revolution_ultra_power_auto_empty_dustbin
-        name: Buidar pols
+        entity: select.conga_9590_carpet_mode
+        name: Mode catifes
+        features:
+          - type: select-options
 
   # 5A. Habitacions NOMÉS de Planta baixa (es mostra només quan Planta activa == "Planta baixa")
   - type: conditional
