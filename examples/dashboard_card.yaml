@@ -1,12 +1,15 @@
-# Targeta completa i simètrica per a Home Assistant Dashboard (`v0.3.5+`, 100% local)
+# Complete & symmetric Home Assistant Dashboard card for HA Vacuum (v0.3.5+, 100% local)
 #
-# Inclou la targeta interactiva `custom:havacum-map-card` (carregada automàticament per `havacum`,
-# sense plugins externs): zoom/pan, selecció múltiple d'habitacions amb les icones de les teves Àrees,
-# ressaltat verd en directe de l'habitació en neteja i editor local de zones No-Go / No-Mop / parets virtuals.
+# Includes the built-in interactive `custom:havacum-map-card` (auto-registered by `havacum`,
+# no external HACS frontend plugins required): zoom/pan, multi-room selection with your HA Area icons,
+# live green highlight of the currently cleaning room, and local visual editor for No-Go / No-Mop / Virtual Walls.
+#
+# Note: Entity IDs below assume Device Name = "Conga 9590" on an English Home Assistant instance.
+# Verify your exact entity IDs under Settings -> Devices & Services -> HA Vacuum -> Device.
 
 type: vertical-stack
 cards:
-  # 1. Control principal del robot (Estat + Potència + Play / Pausa / Stop / Base / Localitzar)
+  # 1. Main vacuum control (Status + Suction + Play / Pause / Stop / Dock / Locate)
   - type: tile
     entity: vacuum.conga_9590
     name: Conga 9590
@@ -21,96 +24,96 @@ cards:
           - return_home
           - locate
 
-  # 2. Mapa interactiu amb zoom, selecció múltiple i editor local
+  # 2. Interactive map with zoom/pan, multi-room selection, and local map editor
   - type: custom:havacum-map-card
-    title: Mapa interactiu
+    title: Interactive Map
 
-  # 3. Opcions de neteja — 6 desplegables idèntics (3 files x 2)
+  # 3. Cleaning options — 6 uniform dropdowns (3 rows x 2)
   - type: grid
     columns: 2
     square: false
     cards:
       - type: tile
-        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_mapa_planta_activa
-        name: Planta activa
+        entity: select.conga_9590_active_floor_map
+        name: Active floor
         hide_state: true
         features:
           - type: select-options
       - type: tile
         entity: select.conga_9590_cleaning_mode
-        name: Mode de neteja
+        name: Cleaning mode
         hide_state: true
         features:
           - type: select-options
       - type: tile
-        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_potencia_d_aspiracio
-        name: Aspiració
+        entity: select.conga_9590_suction_power
+        name: Suction
         hide_state: true
         features:
           - type: select-options
       - type: tile
         entity: select.conga_9590_water_level
-        name: Nivell d'aigua
+        name: Water level
         hide_state: true
         features:
           - type: select-options
       - type: tile
-        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_cleaning_pattern
-        name: Patró
+        entity: select.conga_9590_cleaning_pattern
+        name: Pattern
         hide_state: true
         features:
           - type: select-options
       - type: tile
         entity: select.conga_9590_carpet_mode
-        name: Mode catifes
+        name: Carpet mode
         hide_state: true
         features:
           - type: select-options
 
-  # 4. Interruptors ràpids (2 files x 2)
+  # 4. Quick switches (2 rows x 2)
   - type: grid
     columns: 2
     square: false
     cards:
       - type: tile
-        entity: switch.rebedor_conga_9590_spin_revolution_ultra_power_modo_twice_x2
-        name: Passada x2
+        entity: switch.conga_9590_twice_mode_x2
+        name: Twice (x2)
       - type: tile
-        entity: switch.conga_9590_y_pattern_mop
-        name: Fregat en Y
+        entity: switch.conga_9590_intensive_y_pattern_mop
+        name: Y-pattern mop
       - type: tile
         entity: switch.conga_9590_carpet_auto_boost
-        name: Turbo catifes
+        name: Carpet boost
       - type: tile
-        entity: switch.rebedor_conga_9590_spin_revolution_ultra_power_voice_prompts
-        name: Avisos de veu
+        entity: switch.conga_9590_voice_prompts
+        name: Voice prompts
 
-  # 5. Estat i telemetria en directe (4 files x 2)
+  # 5. Live status & telemetry (4 rows x 2)
   - type: grid
     columns: 2
     square: false
     cards:
       - type: tile
         entity: sensor.conga_9590_battery
-        name: Bateria
+        name: Battery
       - type: tile
         entity: sensor.conga_9590_status
-        name: Estat
+        name: Status
       - type: tile
-        entity: sensor.rebedor_conga_9590_spin_revolution_ultra_power_netejant_ara
-        name: Netejant ara
+        entity: sensor.conga_9590_cleaning_now
+        name: Cleaning now
       - type: tile
-        entity: sensor.rebedor_conga_9590_spin_revolution_ultra_power_error_actiu
-        name: Error actiu
+        entity: sensor.conga_9590_active_fault
+        name: Active fault
       - type: tile
         entity: binary_sensor.conga_9590_mop_installed
-        name: Mopa
+        name: Mop installed
       - type: tile
         entity: sensor.conga_9590_restricted_zones
-        name: Zones restringides
+        name: Restricted zones
       - type: tile
-        entity: sensor.rebedor_conga_9590_spin_revolution_ultra_power_total_cleaned_area
-        name: Àrea total
+        entity: sensor.conga_9590_total_cleaned_area
+        name: Total area
       - type: tile
-        entity: sensor.rebedor_conga_9590_spin_revolution_ultra_power_total_cleanings
-        name: Neteges totals
+        entity: sensor.conga_9590_total_cleanings
+        name: Total cleanings

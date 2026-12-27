@@ -1,0 +1,119 @@
+# Tarjeta completa y simétrica para Home Assistant Dashboard (v0.3.5+, 100% local)
+#
+# Incluye la tarjeta interactiva `custom:havacum-map-card` (registrada automáticamente por `havacum`,
+# sin plugins externos de HACS): zoom/pan, selección múltiple de habitaciones con los iconos de tus Áreas,
+# resaltado verde en directo de la habitación en limpieza y editor local de zonas No-Go / No-Mop / paredes virtuales.
+#
+# Nota: Los entity_id asumen Nombre del dispositivo = "Conga 9590" en un Home Assistant en español.
+# Comprueba tus entity_id exactos en Ajustes -> Dispositivos y servicios -> HA Vacuum -> Dispositivo.
+
+type: vertical-stack
+cards:
+  # 1. Control principal del robot (Estado + Potencia + Play / Pausa / Stop / Base / Localizar)
+  - type: tile
+    entity: vacuum.conga_9590
+    name: Conga 9590
+    state_content:
+      - state
+      - fan_speed
+    features:
+      - type: vacuum-commands
+        commands:
+          - start_pause
+          - stop
+          - return_home
+          - locate
+
+  # 2. Mapa interactivo con zoom/pan, selección múltiple y editor local
+  - type: custom:havacum-map-card
+    title: Mapa interactivo
+
+  # 3. Opciones de limpieza — 6 desplegables idénticos (3 filas x 2)
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: select.conga_9590_mapa_planta_activa
+        name: Planta activa
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_modo_barrer_fregar
+        name: Modo de limpieza
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_potencia_de_aspiracion
+        name: Aspiración
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_nivel_de_agua
+        name: Nivel de agua
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_patron_de_limpieza
+        name: Patrón
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_modo_alfombras
+        name: Modo alfombras
+        hide_state: true
+        features:
+          - type: select-options
+
+  # 4. Interruptores rápidos (2 filas x 2)
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: switch.conga_9590_modo_twice_x2
+        name: Pasada x2
+      - type: tile
+        entity: switch.conga_9590_fregado_intensivo_en_y
+        name: Fregado en Y
+      - type: tile
+        entity: switch.conga_9590_turbo_en_alfombras
+        name: Turbo alfombras
+      - type: tile
+        entity: switch.conga_9590_avisos_de_voz
+        name: Avisos de voz
+
+  # 5. Estado y telemetría en directo (4 filas x 2)
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.conga_9590_bateria
+        name: Batería
+      - type: tile
+        entity: sensor.conga_9590_estado
+        name: Estado
+      - type: tile
+        entity: sensor.conga_9590_limpiando_ahora
+        name: Limpiando ahora
+      - type: tile
+        entity: sensor.conga_9590_error_activo
+        name: Error activo
+      - type: tile
+        entity: binary_sensor.conga_9590_mopa_instalada
+        name: Mopa
+      - type: tile
+        entity: sensor.conga_9590_zonas_restringidas_activas
+        name: Zonas restringidas
+      - type: tile
+        entity: sensor.conga_9590_area_total_limpiada
+        name: Área total
+      - type: tile
+        entity: sensor.conga_9590_limpiezas_totales
+        name: Limpiezas totales

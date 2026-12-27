@@ -1,0 +1,119 @@
+# Targeta completa i simètrica per a Home Assistant Dashboard (v0.3.5+, 100% local)
+#
+# Inclou la targeta interactiva `custom:havacum-map-card` (carregada automàticament per `havacum`,
+# sense plugins externs de HACS): zoom/pan, selecció múltiple d'habitacions amb les icones de les teves Àrees,
+# ressaltat verd en directe de l'habitació en neteja i editor local de zones No-Go / No-Mop / parets virtuals.
+#
+# Nota: Els entity_id assumeixen Nom del dispositiu = "Conga 9590" en un Home Assistant en català.
+# Comprova els teus entity_id exactes a Ajustos -> Dispositius i serveis -> HA Vacuum -> Dispositiu.
+
+type: vertical-stack
+cards:
+  # 1. Control principal del robot (Estat + Potència + Play / Pausa / Stop / Base / Localitzar)
+  - type: tile
+    entity: vacuum.conga_9590
+    name: Conga 9590
+    state_content:
+      - state
+      - fan_speed
+    features:
+      - type: vacuum-commands
+        commands:
+          - start_pause
+          - stop
+          - return_home
+          - locate
+
+  # 2. Mapa interactiu amb zoom/pan, selecció múltiple i editor local
+  - type: custom:havacum-map-card
+    title: Mapa interactiu
+
+  # 3. Opcions de neteja — 6 desplegables idèntics (3 files x 2)
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: select.conga_9590_mapa_planta_activa
+        name: Planta activa
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_mode_escombrar_fregar
+        name: Mode de neteja
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_potencia_d_aspiracio
+        name: Aspiració
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_nivell_d_aigua
+        name: Nivell d'aigua
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_patro_de_neteja
+        name: Patró
+        hide_state: true
+        features:
+          - type: select-options
+      - type: tile
+        entity: select.conga_9590_mode_catifes
+        name: Mode catifes
+        hide_state: true
+        features:
+          - type: select-options
+
+  # 4. Interruptors ràpids (2 files x 2)
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: switch.conga_9590_mode_twice_x2
+        name: Passada x2
+      - type: tile
+        entity: switch.conga_9590_fregat_intensiu_en_y
+        name: Fregat en Y
+      - type: tile
+        entity: switch.conga_9590_turbo_en_catifes
+        name: Turbo catifes
+      - type: tile
+        entity: switch.conga_9590_avisos_de_veu
+        name: Avisos de veu
+
+  # 5. Estat i telemetria en directe (4 files x 2)
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.conga_9590_bateria
+        name: Bateria
+      - type: tile
+        entity: sensor.conga_9590_estat
+        name: Estat
+      - type: tile
+        entity: sensor.conga_9590_netejant_ara
+        name: Netejant ara
+      - type: tile
+        entity: sensor.conga_9590_error_actiu
+        name: Error actiu
+      - type: tile
+        entity: binary_sensor.conga_9590_mopa_instal_lada
+        name: Mopa
+      - type: tile
+        entity: sensor.conga_9590_zones_restringides_actives
+        name: Zones restringides
+      - type: tile
+        entity: sensor.conga_9590_area_total_netejada
+        name: Àrea total
+      - type: tile
+        entity: sensor.conga_9590_neteges_totals
+        name: Neteges totals

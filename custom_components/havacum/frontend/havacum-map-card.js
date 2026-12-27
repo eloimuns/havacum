@@ -193,7 +193,7 @@ class HavacumMapCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { title: "Mapa Conga 9590" };
+    return {};
   }
 
   setConfig(config) {
