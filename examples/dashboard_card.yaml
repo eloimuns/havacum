@@ -23,7 +23,7 @@ cards:
 
   # 2. Mapa de la planta activa (ImageEntity: no apareix a Seguretat i mostra la zona restringida + base!)
   - type: picture-entity
-    entity: image.conga_9590_spin_revolution_ultra_power_mapa
+    entity: image.rebedor_conga_9590_spin_revolution_ultra_power_mapa
     show_name: false
     show_state: false
 
