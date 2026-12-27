@@ -30,6 +30,7 @@
           "select_floor_areas": "Vincular todas las habitaciones de una planta con Áreas de HA",
           "select_floor_rooms": "Renombrar todas las habitaciones de una planta",
           "add_room": "Añadir o editar una habitación concreta",
+          "manage_zones": "Gestionar zonas restringidas (No pasar / No fregar)",
           "delete_item": "Eliminar planta o habitación",
           "advanced": "Ajustes avanzados del protocolo"
         }
@@ -81,6 +82,33 @@
           "room_name": "Nombre manual (opcional si eliges Área)"
         }
       },
+      "manage_zones": {
+        "title": "Zonas restringidas (activas: {zone_count})",
+        "description": "Añade o elimina zonas prohibidas (No pasar / No fregar) directamente en el mapa activo del robot (100% local).",
+        "menu_options": {
+          "add_zone": "Añadir nueva zona restringida",
+          "delete_zone": "Eliminar una zona restringida (o borrar todas)"
+        }
+      },
+      "add_zone": {
+        "title": "Añadir zona restringida",
+        "description": "Introduce dos esquinas opuestas (x1, y1) y (x2, y2) en coordenadas del mapa. Rango de la planta activa: {range_hint}.",
+        "data": {
+          "name": "Nombre de la zona (opcional)",
+          "mode": "Tipo de restricción",
+          "x1": "Esquina 1 — X",
+          "y1": "Esquina 1 — Y",
+          "x2": "Esquina 2 — X",
+          "y2": "Esquina 2 — Y"
+        }
+      },
+      "delete_zone": {
+        "title": "Eliminar zona restringida",
+        "description": "Selecciona la zona que quieres borrar (o ALL para borrar todas las zonas del mapa activo).",
+        "data": {
+          "target": "Zona a eliminar"
+        }
+      },
       "delete_item": {
         "title": "Eliminar planta o habitación",
         "data": {
@@ -102,6 +130,14 @@
       "no_items": "Todavía no hay plantas ni habitaciones configuradas."
     }
   },
+  "selector": {
+    "zone_mode": {
+      "options": {
+        "no_go": "No pasar (evitar completamente)",
+        "no_mop": "No fregar (solo barrer)"
+      }
+    }
+  },
   "entity": {
     "vacuum": {
       "vacuum": {
@@ -119,8 +155,8 @@
         }
       }
     },
-    "camera": {
-      "map_camera": { "name": "Mapa" }
+    "image": {
+      "map_image": { "name": "Mapa" }
     },
     "select": {
       "work_mode": {

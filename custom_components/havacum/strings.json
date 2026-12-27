@@ -30,6 +30,7 @@
           "select_floor_areas": "Link floor rooms to Home Assistant Areas (all at once)",
           "select_floor_rooms": "Rename all rooms on a floor",
           "add_room": "Add or edit a single room",
+          "manage_zones": "Manage restricted zones (No-Go / No-Mop)",
           "delete_item": "Delete a floor or room",
           "advanced": "Advanced protocol settings"
         }
@@ -81,6 +82,33 @@
           "room_name": "Custom name (optional if Area selected)"
         }
       },
+      "manage_zones": {
+        "title": "Restricted zones (active: {zone_count})",
+        "description": "Add or remove No-Go / No-Mop zones directly on the robot's active floor map (100% local).",
+        "menu_options": {
+          "add_zone": "Add a new restricted zone",
+          "delete_zone": "Remove an active restricted zone (or clear all)"
+        }
+      },
+      "add_zone": {
+        "title": "Add restricted zone",
+        "description": "Enter opposite corners (x1, y1) and (x2, y2) in map coordinates. Active floor range: {range_hint}.",
+        "data": {
+          "name": "Zone name (optional)",
+          "mode": "Restriction type",
+          "x1": "Corner 1 — X",
+          "y1": "Corner 1 — Y",
+          "x2": "Corner 2 — X",
+          "y2": "Corner 2 — Y"
+        }
+      },
+      "delete_zone": {
+        "title": "Remove restricted zone",
+        "description": "Select a zone to delete (or ALL to clear every restricted zone on the active map).",
+        "data": {
+          "target": "Zone to remove"
+        }
+      },
       "delete_item": {
         "title": "Delete floor or room",
         "data": {
@@ -102,6 +130,14 @@
       "no_items": "No floors or rooms configured yet."
     }
   },
+  "selector": {
+    "zone_mode": {
+      "options": {
+        "no_go": "No-Go (avoid completely)",
+        "no_mop": "No-Mop (sweep only)"
+      }
+    }
+  },
   "entity": {
     "vacuum": {
       "vacuum": {
@@ -119,8 +155,8 @@
         }
       }
     },
-    "camera": {
-      "map_camera": { "name": "Map" }
+    "image": {
+      "map_image": { "name": "Map" }
     },
     "select": {
       "work_mode": {

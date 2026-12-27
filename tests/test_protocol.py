@@ -260,6 +260,21 @@ class TestMapParserAndPng(unittest.TestCase):
         )
         self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
 
+    def test_v2_tenths_pixel_zone_and_charger_overlay(self) -> None:
+        # Synthetic 40x40 v2 Tuya map with origin=(200, 200) -> (20.0, 20.0) and charger=(200, 200)
+        w, h = 40, 40
+        pixels = bytes([(1 << 3) | 7] * (w * h))
+        tail = bytes([1, 0])
+        payload = pixels + tail
+        header = struct.pack(">BHBHHhhHhhIH", 2, 123, 1, w, h, 200, 200, 5, 200, 200, len(payload), 0)
+        parsed = parse_tuya_map_bin(header + payload)
+        assert parsed is not None
+        png = render_tuya_map_png(
+            parsed,
+            restricted_zones=[{"mode": 0, "points": [[-50, 50], [50, 50], [50, -50], [-50, -50]]}],
+        )
+        self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+
     def test_render_placeholder_png_with_zones(self) -> None:
         png = render_placeholder_png(
             restricted_zones=[{"mode": 0, "points": [[-1343, 424], [-1012, 69], [-1112, -25], [-1442, 331]]}]

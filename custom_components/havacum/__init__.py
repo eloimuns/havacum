@@ -31,7 +31,7 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
     Platform.VACUUM,
-    Platform.CAMERA,
+    Platform.IMAGE,
     Platform.SELECT,
     Platform.SWITCH,
     Platform.NUMBER,

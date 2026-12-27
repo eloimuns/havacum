@@ -210,12 +210,51 @@ def _draw_line(rgb: bytearray, w: int, h: int, x0: int, y0: int, x1: int, y1: in
             y0 += sy
 
 
+def _point_in_poly(px: int, py: int, poly: list[tuple[int, int]]) -> bool:
+    inside = False
+    n = len(poly)
+    j = n - 1
+    for i in range(n):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / (yj - yi) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _fill_poly_alpha(
+    rgb: bytearray,
+    w: int,
+    h: int,
+    poly: list[tuple[int, int]],
+    color: tuple[int, int, int],
+    alpha: float = 0.28,
+) -> None:
+    if len(poly) < 3:
+        return
+    min_x = max(0, min(p[0] for p in poly))
+    max_x = min(w - 1, max(p[0] for p in poly))
+    min_y = max(0, min(p[1] for p in poly))
+    max_y = min(h - 1, max(p[1] for p in poly))
+    inv = 1.0 - alpha
+    cr, cg, cb = color
+    for y in range(min_y, max_y + 1):
+        row_off = y * w * 3
+        for x in range(min_x, max_x + 1):
+            if _point_in_poly(x, y, poly):
+                pos = row_off + x * 3
+                rgb[pos] = int(rgb[pos] * inv + cr * alpha)
+                rgb[pos + 1] = int(rgb[pos + 1] * inv + cg * alpha)
+                rgb[pos + 2] = int(rgb[pos + 2] * inv + cb * alpha)
+
+
 def render_tuya_map_png(
     parsed: ParsedTuyaMap,
     restricted_zones: list[dict[str, Any]] | None = None,
     virtual_walls: list[dict[str, Any]] | None = None,
 ) -> bytes:
-    """Render a ParsedTuyaMap to PNG with rooms, charger dot, and red restricted zones."""
+    """Render a ParsedTuyaMap to PNG with rooms, charger dock, and red restricted zones."""
     w, h = parsed.width, parsed.height
     rgb = bytearray(w * h * 3)
     for idx_px, b in enumerate(parsed.pixels):
@@ -230,18 +269,34 @@ def render_tuya_map_png(
         pos = idx_px * 3
         rgb[pos : pos + 3] = bytes(col)
 
-    # Overlay restricted zones (red/orange outlines)
-    scale = parsed.resolution if parsed.resolution > 0 else 5
+    # Tuya v2/v3 stores origin_x/y, charge_x/y, and 0x39/0x13 coords in tenths of a pixel (÷10)
+    uses_tenths = (
+        parsed.version >= 2
+        or abs(parsed.origin_x) > w
+        or abs(parsed.origin_y) > h
+    )
+    if uses_tenths:
+        ox = parsed.origin_x / 10.0
+        oy = parsed.origin_y / 10.0
+        coord_div = 10.0
+    else:
+        ox = float(parsed.origin_x)
+        oy = float(parsed.origin_y)
+        coord_div = float(max(parsed.resolution, 1))
+
+    def to_px(x: float, y: float) -> tuple[int, int]:
+        mx = int(round(ox + (x / coord_div)))
+        my = int(round(oy - (y / coord_div))) if uses_tenths else int(round(h - ((y / coord_div) + oy)))
+        return mx, my
+
+    # Overlay restricted zones (translucent fill + crisp red/orange border)
     for zone in restricted_zones or []:
         pts = zone.get("points", [])
         if len(pts) < 2:
             continue
         col = COLOR_NO_MOP if zone.get("mode") == 2 else COLOR_NO_GO
-        mapped: list[tuple[int, int]] = []
-        for x, y in pts:
-            mx = int((x / max(scale, 1)) + parsed.origin_x)
-            my = int(h - ((y / max(scale, 1)) + parsed.origin_y))
-            mapped.append((mx, my))
+        mapped = [to_px(float(x), float(y)) for x, y in pts]
+        _fill_poly_alpha(rgb, w, h, mapped, col, alpha=0.28)
         for i in range(len(mapped)):
             p1 = mapped[i]
             p2 = mapped[(i + 1) % len(mapped)]
@@ -249,11 +304,24 @@ def render_tuya_map_png(
 
     # Overlay virtual walls
     for wall in virtual_walls or []:
-        x1 = int((wall.get("x1", 0) / max(scale, 1)) + parsed.origin_x)
-        y1 = int(h - ((wall.get("y1", 0) / max(scale, 1)) + parsed.origin_y))
-        x2 = int((wall.get("x2", 0) / max(scale, 1)) + parsed.origin_x)
-        y2 = int(h - ((wall.get("y2", 0) / max(scale, 1)) + parsed.origin_y))
-        _draw_line(rgb, w, h, x1, y1, x2, y2, COLOR_VWALL)
+        p1 = to_px(float(wall.get("x1", 0)), float(wall.get("y1", 0)))
+        p2 = to_px(float(wall.get("x2", 0)), float(wall.get("y2", 0)))
+        _draw_line(rgb, w, h, p1[0], p1[1], p2[0], p2[1], COLOR_VWALL)
+
+    # Draw green charging dock marker when valid
+    if parsed.charge_x != 0 or parsed.charge_y != 0:
+        cx = int(round(parsed.charge_x / 10.0)) if uses_tenths else int(parsed.charge_x)
+        cy = int(round(parsed.charge_y / 10.0)) if uses_tenths else int(parsed.charge_y)
+        if 0 <= cx < w and 0 <= cy < h:
+            for dy in range(-3, 4):
+                for dx in range(-3, 4):
+                    px_x, px_y = cx + dx, cy + dy
+                    if 0 <= px_x < w and 0 <= px_y < h:
+                        dist2 = dx * dx + dy * dy
+                        if dist2 <= 9:
+                            col_dot = COLOR_CHARGER if dist2 <= 4 else (255, 255, 255)
+                            pos = (px_y * w + px_x) * 3
+                            rgb[pos : pos + 3] = bytes(col_dot)
 
     # Upscale small maps (e.g. 121x158) with crisp nearest-neighbor scaling for HA cards
     upscale = 3 if max(w, h) < 180 else (2 if max(w, h) < 320 else 1)

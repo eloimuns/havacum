@@ -30,6 +30,7 @@
           "select_floor_areas": "Vincular totes les habitacions d'una planta amb Àrees de HA",
           "select_floor_rooms": "Reanomenar totes les habitacions d'una planta",
           "add_room": "Afegir o editar una habitació concreta",
+          "manage_zones": "Gestionar zones restringides (No passar / No fregar)",
           "delete_item": "Eliminar planta o habitació",
           "advanced": "Ajustos avançats del protocol"
         }
@@ -81,6 +82,33 @@
           "room_name": "Nom manual (opcional si tries una Àrea)"
         }
       },
+      "manage_zones": {
+        "title": "Zones restringides (actives: {zone_count})",
+        "description": "Afegeix o elimina zones prohibides (No passar / No fregar) directament al mapa actiu del robot (100% local).",
+        "menu_options": {
+          "add_zone": "Afegir nova zona restringida",
+          "delete_zone": "Eliminar una zona restringida (o esborrar-les totes)"
+        }
+      },
+      "add_zone": {
+        "title": "Afegir zona restringida",
+        "description": "Introdueix dues cantonades oposades (x1, y1) i (x2, y2) en coordenades del mapa. Rang de la planta activa: {range_hint}.",
+        "data": {
+          "name": "Nom de la zona (opcional)",
+          "mode": "Tipus de restricció",
+          "x1": "Cantonada 1 — X",
+          "y1": "Cantonada 1 — Y",
+          "x2": "Cantonada 2 — X",
+          "y2": "Cantonada 2 — Y"
+        }
+      },
+      "delete_zone": {
+        "title": "Eliminar zona restringida",
+        "description": "Tria la zona que vols esborrar (o ALL per esborrar totes les zones del mapa actiu).",
+        "data": {
+          "target": "Zona a eliminar"
+        }
+      },
       "delete_item": {
         "title": "Eliminar planta o habitació",
         "data": {
@@ -102,6 +130,14 @@
       "no_items": "Encara no hi ha plantes ni habitacions configurades."
     }
   },
+  "selector": {
+    "zone_mode": {
+      "options": {
+        "no_go": "No passar (evitar completament)",
+        "no_mop": "No fregar (només escombrar)"
+      }
+    }
+  },
   "entity": {
     "vacuum": {
       "vacuum": {
@@ -119,8 +155,8 @@
         }
       }
     },
-    "camera": {
-      "map_camera": { "name": "Mapa" }
+    "image": {
+      "map_image": { "name": "Mapa" }
     },
     "select": {
       "work_mode": {

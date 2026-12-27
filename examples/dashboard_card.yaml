@@ -1,17 +1,17 @@
 # Targeta completa per a Home Assistant Dashboard (100% nativa, sense plugins extra)
 #
-# INSTRUCCIONS:
-# 1. Afegeix una targeta "Manual" al teu Dashboard i enganxa aquest YAML.
-# 2. Substitueix "conga_9590_spin_revolution_ultra_power" pel prefix real de les teves entitats
-#    si el teu dispositiu té un altre nom (pots veure'l a Ajustos → Dispositius → Conga).
-# 3. Assegura't que els valors de `state:` als blocs condicionals ("Planta baixa" i "Àtic")
-#    coincideixen exactament amb el nom que has posat a cada planta a Configurar → HA Vacuum.
+# Configurada amb els entity_id reals del teu Conga 9590 (`v0.2.9+`, amb `image.*` en lloc de `camera.*`
+# perquè el mapa NO surti a la secció "Seguretat" del panell principal!).
+#
+# NOTA: Després d'actualitzar a v0.2.9, comprova el nom exacte de la nova entitat `image.*`
+# (normalment `image.conga_9590_spin_revolution_ultra_power_mapa` o `image.conga_9590_map`)
+# a Ajustos → Dispositius → Conga 9590.
 
 type: vertical-stack
 cards:
-  # 1. Control principal del robot (Play / Pausa / Base / Localitzar + estat i bateria)
+  # 1. Control principal del robot (Play / Pausa / Stop / Base / Localitzar)
   - type: tile
-    entity: vacuum.conga_9590_spin_revolution_ultra_power
+    entity: vacuum.conga_9590
     name: Conga 9590
     features:
       - type: vacuum-commands
@@ -21,62 +21,61 @@ cards:
           - return_home
           - locate
 
-  # 2. Mapa de la planta activa (canvia automàticament en canviar la planta)
+  # 2. Mapa de la planta activa (ImageEntity: no apareix a Seguretat i mostra la zona restringida + base!)
   - type: picture-entity
-    entity: camera.conga_9590_spin_revolution_ultra_power_mapa
+    entity: image.conga_9590_spin_revolution_ultra_power_mapa
     show_name: false
     show_state: false
-    camera_view: auto
 
-  # 3. Selectors ràpids: Planta activa, Mode (escombrar/fregar), Nivell d'aigua i Aspiració
+  # 3. Selectors ràpids: Planta activa, Mode (escombrar/fregar), Nivell d'aigua i Patró
   - type: grid
     columns: 2
     square: false
     cards:
       - type: tile
-        entity: select.conga_9590_spin_revolution_ultra_power_mapa_planta_activa
+        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_mapa_planta_activa
         name: Planta activa
         features:
           - type: select-options
       - type: tile
-        entity: select.conga_9590_spin_revolution_ultra_power_mode_escombrar_fregar
+        entity: select.conga_9590_cleaning_mode
         name: Mode de neteja
         features:
           - type: select-options
       - type: tile
-        entity: select.conga_9590_spin_revolution_ultra_power_nivell_d_aigua
+        entity: select.conga_9590_water_level
         name: Nivell d'aigua
         features:
           - type: select-options
       - type: tile
-        entity: select.conga_9590_spin_revolution_ultra_power_patro_de_neteja
+        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_cleaning_pattern
         name: Patró
         features:
           - type: select-options
 
-  # 4. Interruptors ràpids: Mode x2, Fregat en Y, Rentar mopes, Assecar mopes
+  # 4. Interruptors ràpids: Passada x2, Fregat en Y, Turbo catifes i Autobuidatge
   - type: grid
     columns: 2
     square: false
     cards:
       - type: tile
-        entity: switch.conga_9590_spin_revolution_ultra_power_mode_twice_x2
+        entity: switch.rebedor_conga_9590_spin_revolution_ultra_power_modo_twice_x2
         name: Passada x2
       - type: tile
-        entity: switch.conga_9590_spin_revolution_ultra_power_fregat_intensiu_en_y
+        entity: switch.conga_9590_y_pattern_mop
         name: Fregat en Y
       - type: tile
-        entity: switch.conga_9590_spin_revolution_ultra_power_rentar_mopes
-        name: Rentar mopes
+        entity: switch.conga_9590_carpet_auto_boost
+        name: Turbo catifes
       - type: tile
-        entity: switch.conga_9590_spin_revolution_ultra_power_assecar_mopes
-        name: Assecar mopes
+        entity: switch.rebedor_conga_9590_spin_revolution_ultra_power_auto_empty_dustbin
+        name: Buidar pols
 
   # 5A. Habitacions NOMÉS de Planta baixa (es mostra només quan Planta activa == "Planta baixa")
   - type: conditional
     conditions:
       - condition: state
-        entity: select.conga_9590_spin_revolution_ultra_power_mapa_planta_activa
+        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_mapa_planta_activa
         state: Planta baixa
     card:
       type: grid
@@ -130,7 +129,7 @@ cards:
               rooms: [3]
               map_name: Planta baixa
         - type: button
-          name: Lavabo petit
+          name: Lavabo Petit
           icon: mdi:toilet
           tap_action:
             action: perform-action
@@ -148,7 +147,7 @@ cards:
               rooms: [1]
               map_name: Planta baixa
         - type: button
-          name: Habitació
+          name: Dormitori
           icon: mdi:bed-double
           tap_action:
             action: perform-action
@@ -166,12 +165,12 @@ cards:
               rooms: [7]
               map_name: Planta baixa
 
-  # 5B. Habitacions NOMÉS de l'Àtic (es mostra només quan Planta activa == "Àtic")
+  # 5B. Habitacions NOMÉS de l'Àtic (es mostra només quan Planta activa == "Atic")
   - type: conditional
     conditions:
       - condition: state
-        entity: select.conga_9590_spin_revolution_ultra_power_mapa_planta_activa
-        state: Àtic
+        entity: select.rebedor_conga_9590_spin_revolution_ultra_power_mapa_planta_activa
+        state: Atic
     card:
       type: grid
       title: Habitacions — Àtic
@@ -179,20 +178,20 @@ cards:
       square: false
       cards:
         - type: button
-          name: Habitació 1
-          icon: mdi:home-floor-2
+          name: Estudi
+          icon: mdi:desk
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
             data:
               rooms: [1]
-              map_name: Àtic
+              map_name: Atic
         - type: button
-          name: Habitació 2
+          name: Safreig / Terrassa
           icon: mdi:home-floor-2
           tap_action:
             action: perform-action
             perform_action: havacum.clean_rooms
             data:
               rooms: [2]
-              map_name: Àtic
+              map_name: Atic

@@ -196,6 +196,7 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
             menu_options.append("select_floor_areas")
             menu_options.append("select_floor_rooms")
         menu_options.append("add_room")
+        menu_options.append("manage_zones")
         if self._current_maps():
             menu_options.append("delete_item")
         menu_options.append("advanced")
@@ -500,6 +501,111 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
             errors=errors,
             description_placeholders={"discovered_hint": hint},
         )
+
+    def _get_coordinator(self) -> Any | None:
+        return self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+
+    async def async_step_manage_zones(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Submenu to add or remove restricted (no-go / no-mop) zones directly on the robot."""
+        coord = self._get_coordinator()
+        zones = list(coord.active_restricted_zones) if coord is not None else []
+        menu_options = ["add_zone"]
+        if zones:
+            menu_options.append("delete_zone")
+        return self.async_show_menu(
+            step_id="manage_zones",
+            menu_options=menu_options,
+            description_placeholders={"zone_count": str(len(zones))},
+        )
+
+    async def async_step_add_zone(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Add a rectangular restricted zone (no-go / no-mop) and send 0x38 to the robot."""
+        coord = self._get_coordinator()
+        if coord is None:
+            return self.async_abort(reason="no_items")
+
+        # Compute coordinate range hint from the active floor's .bin map
+        range_hint = "X: -2000..2000, Y: -2000..2000"
+        maps = self._current_maps()
+        active_floor = coord.active_map_name or next(iter(maps.keys()), None)
+        if active_floor and active_floor in maps:
+            parsed = await self._async_parse_local_bin(str(maps[active_floor].get("map_file", "")))
+            if parsed is not None:
+                uses_tenths = parsed.version >= 2 or abs(parsed.origin_x) > parsed.width
+                if uses_tenths:
+                    min_x = -int(parsed.origin_x)
+                    max_x = int(parsed.width * 10 - parsed.origin_x)
+                    min_y = int(parsed.origin_y - parsed.height * 10)
+                    max_y = int(parsed.origin_y)
+                    range_hint = f"X: {min_x}..{max_x}, Y: {min_y}..{max_y}"
+
+        if user_input is not None:
+            existing = list(coord.active_restricted_zones)
+            existing.append(
+                {
+                    "name": str(user_input.get("name", "")).strip(),
+                    "mode": str(user_input.get("mode", "no_go")),
+                    "x1": int(user_input["x1"]),
+                    "y1": int(user_input["y1"]),
+                    "x2": int(user_input["x2"]),
+                    "y2": int(user_input["y2"]),
+                }
+            )
+            await coord.async_set_restricted_zones(existing)
+            return self._save_options(self._current_maps())
+
+        num_box = selector.NumberSelector(
+            selector.NumberSelectorConfig(min=-32768, max=32767, mode=selector.NumberSelectorMode.BOX)
+        )
+        schema = vol.Schema(
+            {
+                vol.Optional("name", default=""): str,
+                vol.Required("mode", default="no_go"): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=["no_go", "no_mop"],
+                        translation_key="zone_mode",
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required("x1", default=-500): num_box,
+                vol.Required("y1", default=-500): num_box,
+                vol.Required("x2", default=500): num_box,
+                vol.Required("y2", default=500): num_box,
+            }
+        )
+        return self.async_show_form(
+            step_id="add_zone",
+            data_schema=schema,
+            description_placeholders={"range_hint": range_hint},
+        )
+
+    async def async_step_delete_zone(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Delete one or all active restricted zones on the robot via 0x38."""
+        coord = self._get_coordinator()
+        if coord is None or not coord.active_restricted_zones:
+            return self.async_abort(reason="no_items")
+
+        zones = list(coord.active_restricted_zones)
+        choices: dict[str, str] = {"__ALL__": f"ALL ({len(zones)})"}
+        for idx, z in enumerate(zones):
+            mode_lbl = "No-Mop" if z.get("mode") == 2 else "No-Go"
+            zname = z.get("name") or f"#{idx + 1}"
+            pts = z.get("points", [])
+            pt_hint = f"{pts[0]}..{pts[2]}" if len(pts) >= 3 else str(pts)
+            choices[str(idx)] = f"{zname} ({mode_lbl}) {pt_hint}"
+
+        if user_input is not None:
+            target = user_input["target"]
+            if target == "__ALL__":
+                remaining: list[dict[str, Any]] = []
+            else:
+                rm_idx = int(target)
+                remaining = [z for i, z in enumerate(zones) if i != rm_idx]
+            await coord.async_set_restricted_zones(remaining)
+            return self._save_options(self._current_maps())
+
+        schema = vol.Schema({vol.Required("target"): vol.In(choices)})
+        return self.async_show_form(step_id="delete_zone", data_schema=schema)
 
     async def async_step_delete_item(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Delete a configured floor or room from a dropdown."""
