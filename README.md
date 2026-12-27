@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="custom_components/havacum/brand/icon.png" alt="HA Vacuum" width="128" height="128" />
+</p>
+
 # HA Vacuum (`havacum`)
 
 Integración personalizada **100% local (sin nube)** para Home Assistant orientada a robots aspiradores láser basados en Tuya, desarrollada y probada inicialmente con el **Cecotec Conga 9590 Spin Revolution** (`h381v50_1` / Tuya v3.3).
