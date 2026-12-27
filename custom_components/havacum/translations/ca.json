@@ -167,6 +167,16 @@
           "only_mop": "Només fregar"
         }
       },
+      "suction": {
+        "name": "Potència d'aspiració",
+        "state": {
+          "close": "Apagat",
+          "gentle": "Suau",
+          "normal": "Normal",
+          "strong": "Fort",
+          "max": "Màxim"
+        }
+      },
       "cleaning_way": {
         "name": "Patró de neteja",
         "state": {

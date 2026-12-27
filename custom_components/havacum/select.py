@@ -15,8 +15,10 @@ from .const import (
     DP_CISTERN,
     DP_CLEANING_WAY,
     DP_SELF_CLEAN_STRENGTH,
+    DP_SUCTION,
     DP_WORK_MODE,
     SELF_CLEAN_STRENGTHS,
+    SUCTION_MODES,
     WATER_LEVELS,
     WORK_MODES,
 )
@@ -32,6 +34,7 @@ async def async_setup_entry(
     coordinator: HavacumCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[SelectEntity] = [
         HavacumDpSelect(coordinator, "work_mode", DP_WORK_MODE, WORK_MODES, "mdi:broom"),
+        HavacumDpSelect(coordinator, "suction", DP_SUCTION, SUCTION_MODES, "mdi:fan"),
         HavacumDpSelect(coordinator, "cleaning_way", DP_CLEANING_WAY, CLEANING_WAYS, "mdi:map-marker-path"),
         HavacumDpSelect(coordinator, "water_level", DP_CISTERN, WATER_LEVELS, "mdi:water"),
         HavacumDpSelect(coordinator, "carpet_mode", DP_CARPET_PREFER, CARPET_MODES, "mdi:rug", EntityCategory.CONFIG),

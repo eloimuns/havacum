@@ -167,6 +167,16 @@
           "only_mop": "Solo fregar"
         }
       },
+      "suction": {
+        "name": "Potencia de aspiración",
+        "state": {
+          "close": "Apagado",
+          "gentle": "Suave",
+          "normal": "Normal",
+          "strong": "Fuerte",
+          "max": "Máximo"
+        }
+      },
       "cleaning_way": {
         "name": "Patrón de limpieza",
         "state": {

@@ -167,6 +167,16 @@
           "only_mop": "Mop only"
         }
       },
+      "suction": {
+        "name": "Suction power",
+        "state": {
+          "close": "Off",
+          "gentle": "Gentle",
+          "normal": "Normal",
+          "strong": "Strong",
+          "max": "Max"
+        }
+      },
       "cleaning_way": {
         "name": "Cleaning pattern",
         "state": {
