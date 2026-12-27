@@ -313,5 +313,13 @@
         "hex_payload": { "name": "Trama hexadecimal" }
       }
     }
+  },
+  "exceptions": {
+    "multiple_floors_selected": {
+      "message": "No es poden netejar habitacions de plantes diferents alhora ({floors})."
+    },
+    "wrong_active_floor": {
+      "message": "Les habitacions seleccionades pertanyen a «{selected_floor}», però la planta activa és «{active_floor}». Canvia primer la planta activa."
+    }
   }
 }

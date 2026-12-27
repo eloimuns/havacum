@@ -14,6 +14,7 @@ from homeassistant.components.vacuum import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 try:
@@ -177,15 +178,23 @@ class HavacumVacuumEntity(HavacumEntity, StateVacuumEntity):
             room_ids.append(rid)
 
         if len(target_maps) > 1:
-            raise ValueError(
-                f"Cannot clean rooms across multiple floors at once: {sorted(target_maps)}"
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="multiple_floors_selected",
+                translation_placeholders={"floors": ", ".join(sorted(target_maps))},
             )
 
         selected_map = next(iter(target_maps), None)
-        if selected_map and selected_map != self.coordinator.active_map_name:
-            cfg = self.coordinator.maps_config.get(selected_map, {})
-            if cfg.get("raw_hex") or cfg.get("url") or cfg.get("map_id") is not None:
-                await self.coordinator.async_switch_map(map_name=selected_map)
+        active_map = self.coordinator.active_map_name
+        if selected_map and active_map and selected_map != active_map:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="wrong_active_floor",
+                translation_placeholders={
+                    "selected_floor": selected_map,
+                    "active_floor": active_map,
+                },
+            )
 
         await self.coordinator.async_clean_rooms(rooms=room_ids, map_name=selected_map)
 

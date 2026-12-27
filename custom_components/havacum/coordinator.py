@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -340,6 +341,15 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Uses the robot's current suction, water level, Modo Twice (x2), carpet auto-boost,
         and Y-mop settings unless explicitly overridden.
         """
+        if map_name and self.active_map_name and map_name != self.active_map_name:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="wrong_active_floor",
+                translation_placeholders={
+                    "selected_floor": map_name,
+                    "active_floor": self.active_map_name,
+                },
+            )
         room_ids = self.resolve_room_ids(rooms, map_name=map_name)
 
         eff_passes = (2 if self.twice_mode else 1) if passes is None else int(passes)

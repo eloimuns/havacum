@@ -313,5 +313,13 @@
         "hex_payload": { "name": "Hex frame" }
       }
     }
+  },
+  "exceptions": {
+    "multiple_floors_selected": {
+      "message": "Cannot clean rooms from multiple floors at once ({floors})."
+    },
+    "wrong_active_floor": {
+      "message": "Selected rooms belong to \"{selected_floor}\", but the active floor is \"{active_floor}\". Switch the active floor map first."
+    }
   }
 }
