@@ -6,7 +6,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, DP_FAULT, DP_MOP_STATE
+from typing import Any
+
+from .const import DOMAIN, DP_FAULT, DP_MOP_STATE, FAULT_LABELS
 from .coordinator import HavacumCoordinator
 from .entity import HavacumEntity
 
@@ -49,3 +51,15 @@ class HavacumFaultSensor(HavacumEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         val = self.dps.get(DP_FAULT)
         return bool(val) if val is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        raw = self.dps.get(DP_FAULT)
+        if not isinstance(raw, int):
+            return {}
+        active = [
+            FAULT_LABELS[bit] if bit < len(FAULT_LABELS) else f"bit_{bit}"
+            for bit in range(32)
+            if raw & (1 << bit)
+        ]
+        return {"fault_code": raw, "active_faults": active}

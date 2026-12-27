@@ -227,9 +227,8 @@ class HavacumOptionsFlow(config_entries.OptionsFlow):
                     if auto_import and parsed.rooms:
                         rooms = self._merge_bin_rooms(rooms, parsed)
 
-                if not url and map_file.endswith(".bin"):
-                    url = f"{MAP_URL_PREFIX}/{map_file}"
-
+                # Do NOT auto-populate `url` for visual app_map .bin files — sending an app_map
+                # in 0x2E would overwrite the robot's internal SLAM map in RAM.
                 maps[floor_name] = {
                     "map_id": map_id,
                     "map_file": map_file,

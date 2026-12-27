@@ -135,6 +135,40 @@ SERVICE_RENAME_ROOMS = "rename_rooms"
 SERVICE_SET_ROOM_ORDER = "set_room_order"
 SERVICE_SEND_RAW_COMMAND = "send_raw_command"
 
+# Official Conga 9590 DP 28 fault bitmap labels (bit index -> code)
+FAULT_LABELS: list[str] = [
+    "low_power",
+    "poweroff",
+    "wheel_trap",
+    "cannot_upgrade",
+    "collision_stuck",
+    "dust_station_full",
+    "tile_error",
+    "lidar_speed_err",
+    "lidar_cover",
+    "lidar_point_err",
+    "front_wall_dirty",
+    "psd_dirty",
+    "middle_sweep",
+    "side_sweep",
+    "fan_speed",
+    "dustbox_out",
+    "dustbox_full",
+    "no_dust_box",
+    "dustbox_fullout",
+    "trapped",
+    "pick_up",
+    "no_dust_water_box",
+    "water_box_empty",
+    "forbid_area",
+    "land_check",
+    "findcharge_fail",
+    "battery_err",
+    "kit_wheel",
+    "kit_lidar",
+    "kit_water_pump",
+]
+
 # Storage / Local HTTP Map Server
 STORAGE_KEY = f"{DOMAIN}.maps"
 STORAGE_VERSION = 1

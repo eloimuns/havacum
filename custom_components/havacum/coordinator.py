@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -39,6 +40,7 @@ from .const import (
     SUCTION_TO_INT,
     WATER_TO_INT,
 )
+from .map_server import MAPS_DIR_NAME
 from .protocol import (
     AsyncTuyaClient,
     RestrictedZone,
@@ -62,6 +64,7 @@ from .protocol import (
     encode_virtual_areas_0x38,
     encode_virtual_walls_0x12,
 )
+from .protocol.map_parser import parse_tuya_map_bin
 
 ZONE_MODE_BY_NAME = {
     "no_go": ZONE_MODE_NO_GO,
@@ -389,11 +392,26 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
 
+    def _is_visual_app_map(self, map_file: str) -> bool:
+        """Return True if a local .bin is a Tuya display app_map (NOT a robot_use_file SLAM archive).
+
+        Sending a visual app_map via 0x2E wipes the robot's active SLAM map in RAM, so we must
+        only use app_map files for Home Assistant rendering and never push them via 0x2E.
+        """
+        if not map_file or not map_file.lower().endswith(".bin"):
+            return True
+        maps_dir = Path(self.hass.config.path(MAPS_DIR_NAME))
+        target = (maps_dir / Path(map_file).name).resolve()
+        if not target.is_relative_to(maps_dir.resolve()) or not target.is_file():
+            return True
+        try:
+            return parse_tuya_map_bin(target.read_bytes()) is not None
+        except Exception:
+            return True
+
     def _resolve_local_map_url(self, raw_url: str, map_file: str = "") -> str:
-        """Convert a relative /api/havacum/maps/... path or map_file into a full LAN HTTP URL."""
+        """Convert a relative /api/havacum/maps/... path into a full LAN HTTP URL."""
         url = (raw_url or "").strip()
-        if not url and map_file.endswith(".bin"):
-            url = f"{MAP_URL_PREFIX}/{map_file}"
         if url.startswith("/"):
             try:
                 base = get_url(self.hass, allow_external=False, allow_ip=True, prefer_external=False)
@@ -407,32 +425,47 @@ class HavacumCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return url
 
     async def async_switch_map(self, map_name: str | None = None, map_id: int | None = None, url: str = "") -> None:
-        """Switch active floor/map locally via DP 15 (command_trans)."""
+        """Switch active floor/map in HA, and only send 0x2E to the robot when a real robot_use_file URL/hex is given."""
         raw_hex = ""
         map_file = ""
+        explicit_url = (url or "").strip()
         if map_name:
             cfg = self.maps_config.get(map_name)
             if cfg is None:
                 raise ValueError(f"Unknown map '{map_name}'. Configured maps: {list(self.maps_config.keys())}")
             map_id = int(cfg.get("map_id", 0))
             map_file = str(cfg.get("map_file", "")).strip()
-            url = url or str(cfg.get("url", ""))
-            raw_hex = str(cfg.get("raw_hex", ""))
+            cfg_url = str(cfg.get("url", "")).strip()
+            # Guard: ignore legacy auto-generated /api/havacum/maps/<app_map>.bin URLs so 0x2E never wipes SLAM RAM
+            if not explicit_url and cfg_url:
+                auto_prefix = f"{MAP_URL_PREFIX}/{map_file}" if map_file else ""
+                is_local_app_map = (
+                    (cfg_url == auto_prefix or cfg_url.endswith(f"/{map_file}"))
+                    and await self.hass.async_add_executor_job(self._is_visual_app_map, map_file)
+                )
+                if not is_local_app_map:
+                    explicit_url = cfg_url
+                else:
+                    _LOGGER.debug(
+                        "Skipping 0x2E for visual app_map '%s' (switching HA active floor & UI only)",
+                        map_file,
+                    )
+            raw_hex = str(cfg.get("raw_hex", "")).strip()
 
-        full_url = self._resolve_local_map_url(url, map_file=map_file)
+        full_url = self._resolve_local_map_url(explicit_url, map_file=map_file)
 
         if raw_hex:
-            payload_b64 = encode_raw_hex(raw_hex)
-        elif map_id is not None:
+            await self.async_set_dp(DP_COMMAND_TRANS, encode_raw_hex(raw_hex))
+        elif full_url and map_id is not None:
             payload_b64 = encode_use_map_0x2e(
                 map_id=map_id,
                 url=full_url,
                 protocol_version=self.laser_protocol_version,
             )
-        else:
-            raise ValueError("Either map_name or map_id must be provided")
+            await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
+        elif not map_name:
+            raise ValueError("Either map_name or map_id with a valid robot_use_file URL must be provided")
 
-        await self.async_set_dp(DP_COMMAND_TRANS, payload_b64)
         if map_name:
             self.active_map_name = map_name
             await self._async_save_discovered()
