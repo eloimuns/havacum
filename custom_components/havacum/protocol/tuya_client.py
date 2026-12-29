@@ -36,6 +36,7 @@ CMD_DP_QUERY_NEW = 0x10
 CMD_UPDATEDPS = 0x12
 
 HEARTBEAT_INTERVAL = 9.0
+READ_TIMEOUT = 35.0
 RECONNECT_BASE_DELAY = 2.0
 RECONNECT_MAX_DELAY = 60.0
 
@@ -314,11 +315,18 @@ class AsyncTuyaClient:
             await self._send_raw(self._build_query_packet())
             try:
                 return await asyncio.wait_for(fut, timeout=self.timeout)
+            except asyncio.TimeoutError:
+                await self.disconnect()
+                raise
             finally:
                 if self._pending_query is fut:
                     self._pending_query = None
         await self._send_raw(self._build_query_packet())
-        _cmd, _ret, data = await asyncio.wait_for(self._recv_packet(), timeout=self.timeout)
+        try:
+            _cmd, _ret, data = await asyncio.wait_for(self._recv_packet(), timeout=self.timeout)
+        except asyncio.TimeoutError:
+            await self.disconnect()
+            raise
         decoded = self.decode_payload(data)
         return self._extract_dps(decoded)
 
@@ -377,7 +385,7 @@ class AsyncTuyaClient:
                     # Immediately fetch full state on every reconnect
                     await self._send_raw(self._build_query_packet())
 
-                cmd, _ret, data = await self._recv_packet()
+                cmd, _ret, data = await asyncio.wait_for(self._recv_packet(), timeout=READ_TIMEOUT)
                 if cmd == CMD_HEART_BEAT:
                     continue
                 if not data:

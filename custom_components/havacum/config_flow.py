@@ -91,6 +91,60 @@ class HavacumConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Allow updating IP, Device ID, Local Key, or Protocol Version without losing maps/rooms."""
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+
+        if user_input is not None:
+            host = user_input[CONF_HOST].strip()
+            device_id = user_input[CONF_DEVICE_ID].strip()
+            local_key = user_input[CONF_LOCAL_KEY].strip()
+            version = user_input[CONF_PROTOCOL_VERSION]
+
+            # Briefly release the active coordinator socket so single-client vacuums accept validation
+            coord = self.hass.data.get(DOMAIN, {}).get(entry.entry_id)
+            if coord is not None and getattr(coord, "client", None) is not None:
+                try:
+                    await coord.client.disconnect()
+                except Exception:
+                    pass
+
+            client = AsyncTuyaClient(host=host, device_id=device_id, local_key=local_key, version=version)
+            try:
+                await client.connect()
+                await client.query_dps()
+            except Exception as err:
+                _LOGGER.error("Failed to reconnect locally during reconfigure to %s: %s", host, err)
+                errors["base"] = "cannot_connect"
+            finally:
+                await client.close()
+
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={
+                        CONF_HOST: host,
+                        CONF_DEVICE_ID: device_id,
+                        CONF_LOCAL_KEY: local_key,
+                        CONF_PROTOCOL_VERSION: version,
+                    },
+                )
+
+        current = user_input or entry.data
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_HOST, default=current.get(CONF_HOST, "")): str,
+                vol.Required(CONF_DEVICE_ID, default=current.get(CONF_DEVICE_ID, "")): str,
+                vol.Required(CONF_LOCAL_KEY, default=current.get(CONF_LOCAL_KEY, "")): str,
+                vol.Required(
+                    CONF_PROTOCOL_VERSION,
+                    default=current.get(CONF_PROTOCOL_VERSION, DEFAULT_PROTOCOL_VERSION),
+                ): vol.In(PROTOCOL_VERSIONS),
+            }
+        )
+        return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: config_entries.ConfigEntry) -> HavacumOptionsFlow:

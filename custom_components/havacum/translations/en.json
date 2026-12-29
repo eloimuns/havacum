@@ -11,13 +11,24 @@
           "local_key": "Tuya Local Key",
           "protocol_version": "Tuya Protocol Version"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Vacuum Connection",
+        "description": "Update the local IP address, Device ID, or Local Key (for example after re-pairing) without losing your floors, rooms, maps, or entities.",
+        "data": {
+          "host": "Local IP Address",
+          "device_id": "Tuya Device ID (Virtual ID)",
+          "local_key": "Tuya Local Key",
+          "protocol_version": "Tuya Protocol Version"
+        }
       }
     },
     "error": {
       "cannot_connect": "Could not connect to the vacuum over LAN. Verify IP, Device ID, Local Key, and ensure no other Tuya Local client is holding the socket."
     },
     "abort": {
-      "already_configured": "This vacuum is already configured."
+      "already_configured": "This vacuum is already configured.",
+      "reconfigure_successful": "Vacuum connection settings updated successfully."
     }
   },
   "options": {

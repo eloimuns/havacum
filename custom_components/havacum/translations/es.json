@@ -11,13 +11,24 @@
           "local_key": "Clave local (Local Key)",
           "protocol_version": "Versión del protocolo Tuya"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigurar Conexión del Robot",
+        "description": "Actualiza la IP local, el Device ID o la Local Key (por ejemplo tras volver a emparejarlo) sin perder plantas, habitaciones, mapas ni entidades.",
+        "data": {
+          "host": "Dirección IP local",
+          "device_id": "ID de dispositivo Tuya (ID virtual)",
+          "local_key": "Clave local (Local Key)",
+          "protocol_version": "Versión del protocolo Tuya"
+        }
       }
     },
     "error": {
       "cannot_connect": "No se pudo conectar con el robot por red local. Revisa IP, Device ID, Local Key y asegúrate de que no esté ocupado por otra integración (ej. Tuya Local)."
     },
     "abort": {
-      "already_configured": "Este robot ya está configurado."
+      "already_configured": "Este robot ya está configurado.",
+      "reconfigure_successful": "Conexión del robot actualizada correctamente."
     }
   },
   "options": {
